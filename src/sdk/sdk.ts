@@ -7,9 +7,9 @@ export interface GameSDK {
   audio: AudioController;
 }
 
-export function createGameSDK(muted = false): GameSDK & { dispose: () => void } {
+export function createGameSDK(muted = false, volume = 0.7): GameSDK & { dispose: () => void } {
   const cleanup = createCleanup();
-  const audio = createAudio(muted);
+  const audio = createAudio(muted, volume);
   return {
     cleanup,
     audio,

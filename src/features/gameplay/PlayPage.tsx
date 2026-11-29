@@ -11,6 +11,7 @@ export function PlayPage() {
     return (
       <main className="flex min-h-[100dvh] items-center justify-center bg-bg px-4 text-fg">
         <EmptyState
+        level={1}
           title="Game not found"
           description="We could not find that game, so there is nothing to play. Head back to the library."
           action={

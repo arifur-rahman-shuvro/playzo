@@ -14,6 +14,20 @@
     <meta property="og:description" content="Free instant browser games. No sign-up. Play alone, with friends, or against AI." />
     <meta property="og:image" content="https://arifur-rahman-shuvro.github.io/playzo/assets/brand/og-cover.png" />
     <meta name="twitter:card" content="summary_large_image" />
+      <script>
+      // Preload the home hero (the LCP image) only on the home route, before React has rendered.
+      (function () {
+        var b = '%BASE_URL%'.replace(/\/+$/, '');
+        if (location.pathname.replace(/\/+$/, '') === b) {
+          var l = document.createElement('link');
+          l.rel = 'preload';
+          l.as = 'image';
+          l.href = '%BASE_URL%assets/hero/hero-playzo.webp';
+          l.setAttribute('fetchpriority', 'high');
+          document.head.appendChild(l);
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

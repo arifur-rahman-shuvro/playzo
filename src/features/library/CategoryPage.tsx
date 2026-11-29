@@ -24,7 +24,7 @@ export function CategoryPage() {
       ) : (
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((g) => (
-            <GameCard key={g.id} game={g} />
+            <GameCard key={g.id} game={g} headingLevel={2} />
           ))}
         </div>
       )}

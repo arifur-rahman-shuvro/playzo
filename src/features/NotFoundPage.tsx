@@ -5,6 +5,7 @@ export function NotFoundPage() {
   return (
     <div className="container-page">
       <EmptyState
+        level={1}
         title="Page not found"
         description="That page does not exist or has moved."
         action={

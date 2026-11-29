@@ -3,8 +3,11 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, us
 import { useNavigate } from 'react-router-dom';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { LoadingMark } from '@/components/common/LoadingMark';
-import { ExitIcon, FullscreenIcon, PauseIcon, PlayIcon, RestartIcon, VolumeIcon, VolumeOffIcon } from '@/components/ui/Icons';
-import { createGameSDK, type GameSDK, initialSession, sessionReducer } from '@/sdk';
+import { Confetti } from '@/components/ui/Confetti';
+import { ExitIcon, FullscreenIcon, PauseIcon, PlayIcon, RestartIcon } from '@/components/ui/Icons';
+import { ScorePop } from '@/components/ui/ScorePop';
+import { VolumeControl } from '@/components/ui/VolumeControl';
+import { createGameSDK, deriveOutcome, type GameSDK, initialSession, type Outcome, sessionReducer } from '@/sdk';
 import { DIFFICULTY_LABEL, MODE_LABEL, type Difficulty, type GameManifest, type GameMode, type GameProps, type GameResult, type Player } from '@/types/game';
 import { ModeMenu, PlayerSetup } from './SetupScreens';
 
@@ -15,9 +18,13 @@ export function GameShell({ game }: { game: GameManifest }) {
   const [state, dispatch] = useReducer(sessionReducer, initialSession);
   const [muted, setMuted] = useState(false);
   const [sdk, setSdk] = useState<ShellSDK | null>(null);
-  const viewportRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLElement>(null);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
+  const [volume, setVolume] = useState(0.7);
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+  const [countdown, setCountdown] = useState<number | null>(null);
 
   // One lazy component per game. Nothing from the game module is fetched until it is first rendered.
   const Game = useMemo(() => lazy(game.loader), [game]);
@@ -29,7 +36,7 @@ export function GameShell({ game }: { game: GameManifest }) {
   // listener and audio context the previous match created.
   useEffect(() => {
     if (!inMatch) return;
-    const s = createGameSDK(mutedRef.current);
+    const s = createGameSDK(mutedRef.current, volumeRef.current);
     setSdk(s);
     return () => {
       s.dispose();
@@ -40,6 +47,35 @@ export function GameShell({ game }: { game: GameManifest }) {
   useEffect(() => {
     sdk?.audio.setMuted(muted);
   }, [sdk, muted]);
+
+  useEffect(() => {
+    sdk?.audio.setVolume(volume);
+  }, [sdk, volume]);
+
+  // 3-2-1 countdown between pressing Start and the match actually starting.
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown > 0) {
+      sdk?.audio.play('countdown');
+      const t = window.setTimeout(() => setCountdown(countdown - 1), 700);
+      return () => window.clearTimeout(t);
+    }
+    sdk?.audio.play('countdown', { pitch: 2 });
+    setCountdown(null);
+    dispatch({ type: 'START' });
+  }, [countdown, sdk]);
+
+  // Restart / leaving the ready screen cancels a running countdown.
+  useEffect(() => {
+    if (state.phase !== 'ready') setCountdown(null);
+  }, [state.phase]);
+
+  // Win / lose / draw sound when the match ends.
+  const outcome: Outcome | null = state.phase === 'gameOver' && state.result ? deriveOutcome(state.result, state.players, state.mode) : null;
+  useEffect(() => {
+    if (!outcome) return;
+    sdk?.audio.play(outcome === 'win' ? 'win' : outcome === 'lose' ? 'lose' : 'score');
+  }, [outcome, sdk]);
 
   // Single-mode games skip the mode menu.
   useEffect(() => {
@@ -143,23 +179,21 @@ export function GameShell({ game }: { game: GameManifest }) {
                 {p.name}
                 {p.kind === 'ai' && <span className="ml-1 text-accent">AI</span>}
               </span>
-              <span className="font-semibold tabular-nums">{state.scores[p.id] ?? 0}</span>
+              <ScorePop value={state.scores[p.id] ?? 0} />
             </li>
           ))}
         </ul>
 
         <div className="flex items-center">
           {(running || state.phase === 'paused') && (
-            <button type="button" className="btn btn-ghost !px-3" aria-label={running ? 'Pause' : 'Resume'} onClick={() => dispatch({ type: running ? 'PAUSE' : 'RESUME' })}>
+            <button type="button" className="btn btn-ghost !px-3" aria-label={running ? 'Pause' : 'Resume'} onClick={() => { sdk?.audio.play('click'); dispatch({ type: running ? 'PAUSE' : 'RESUME' }); }}>
               {running ? <PauseIcon /> : <PlayIcon />}
             </button>
           )}
-          <button type="button" className="btn btn-ghost !px-3" aria-label="Restart" onClick={() => dispatch({ type: 'RESTART' })}>
+          <button type="button" className="btn btn-ghost !px-3" aria-label="Restart" onClick={() => { sdk?.audio.play('click'); dispatch({ type: 'RESTART' }); }}>
             <RestartIcon />
           </button>
-          <button type="button" className="btn btn-ghost !px-3" aria-label={muted ? 'Unmute' : 'Mute'} aria-pressed={muted} onClick={() => setMuted((m) => !m)}>
-            {muted ? <VolumeOffIcon /> : <VolumeIcon />}
-          </button>
+          <VolumeControl compact muted={muted} volume={volume} onToggleMute={() => setMuted((m) => !m)} onVolume={setVolume} />
           {canFullscreen && (
             <button type="button" className="btn btn-ghost !px-3" aria-label="Toggle fullscreen" onClick={toggleFullscreen}>
               <FullscreenIcon />
@@ -171,7 +205,7 @@ export function GameShell({ game }: { game: GameManifest }) {
         </div>
       </header>
 
-      <div ref={viewportRef} className="relative flex-1 overflow-hidden bg-surface">
+      <main ref={viewportRef} className="relative flex-1 overflow-hidden bg-surface">
         {gameProps && (
           <ErrorBoundary
             key={state.matchId}
@@ -193,15 +227,39 @@ export function GameShell({ game }: { game: GameManifest }) {
         )}
 
         <AnimatePresence>
-          {state.phase === 'ready' && (
+          {state.phase === 'ready' && countdown !== null && (
+            <motion.div
+              key="countdown"
+              role="status"
+              aria-live="assertive"
+              aria-label={countdown > 0 ? `Starting in ${countdown}` : 'Go'}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.12 }}
+              className="absolute inset-0 z-10 flex items-center justify-center bg-bg/80 backdrop-blur-sm"
+            >
+              <motion.span
+                key={countdown}
+                initial={{ scale: 1.8, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 22 }}
+                className="text-8xl font-semibold tabular-nums text-accent"
+              >
+                {countdown > 0 ? countdown : 'Go'}
+              </motion.span>
+            </motion.div>
+          )}
+          {state.phase === 'ready' && countdown === null && (
             <Overlay key="ready" title="Ready?" body={state.players.map((p) => p.name).join(' vs ')}>
-              <button type="button" className="btn btn-primary" onClick={() => dispatch({ type: 'START' })} autoFocus>
+              <button type="button" className="btn btn-primary" onClick={() => { sdk?.audio.unlock(); setCountdown(3); }} autoFocus>
                 <PlayIcon width={16} height={16} /> Start
               </button>
             </Overlay>
           )}
           {state.phase === 'paused' && (
             <Overlay key="paused" title="Paused" body="Take a break. Your match is waiting.">
+              <VolumeControl muted={muted} volume={volume} onToggleMute={() => setMuted((m) => !m)} onVolume={setVolume} />
               <button type="button" className="btn btn-primary" onClick={() => dispatch({ type: 'RESUME' })} autoFocus>
                 Resume
               </button>
@@ -214,7 +272,7 @@ export function GameShell({ game }: { game: GameManifest }) {
             </Overlay>
           )}
           {state.phase === 'gameOver' && state.result && (
-            <Overlay key="over" title="Game over" body={state.result.summary ?? resultText(state.result, state.players)}>
+            <Overlay key="over" tone={outcome ?? undefined} title={outcome === 'win' ? 'Victory' : outcome === 'lose' ? 'Defeat' : 'Game over'} body={state.result.summary ?? resultText(state.result, state.players)}>
               <ul className="mb-2 w-full max-w-xs space-y-1 text-sm">
                 {state.players.map((p) => (
                   <li key={p.id} className="flex justify-between">
@@ -232,7 +290,7 @@ export function GameShell({ game }: { game: GameManifest }) {
             </Overlay>
           )}
         </AnimatePresence>
-      </div>
+      </main>
     </div>
   );
 }
@@ -243,7 +301,7 @@ function resultText(result: GameResult, players: Player[]): string {
   return `${w?.name ?? 'Winner'} wins.`;
 }
 
-function Overlay({ title, body, children }: { title: string; body: string; children: ReactNode }) {
+function Overlay({ title, body, children, tone }: { title: string; body: string; children: ReactNode; tone?: Outcome }) {
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -255,7 +313,15 @@ function Overlay({ title, body, children }: { title: string; body: string; child
       aria-label={title}
       className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-bg/80 px-6 text-center backdrop-blur-sm"
     >
-      <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+      {tone === 'win' && <Confetti />}
+      <motion.h2
+        className={`text-2xl font-semibold tracking-tight ${tone === 'win' ? 'text-success' : tone === 'lose' ? 'text-danger' : ''}`}
+        initial={tone === 'win' ? { scale: 0.6, opacity: 0 } : tone === 'lose' ? { x: 0, opacity: 0 } : false}
+        animate={tone === 'win' ? { scale: [0.6, 1.25, 1], opacity: 1 } : tone === 'lose' ? { x: [0, -12, 10, -6, 4, 0], opacity: 1 } : undefined}
+        transition={{ duration: tone === 'lose' ? 0.5 : 0.55, ease: 'easeOut' }}
+      >
+        {title}
+      </motion.h2>
       <p className="max-w-sm text-sm text-muted">{body}</p>
       <div className="mt-2 flex flex-wrap items-center justify-center gap-3">{children}</div>
     </motion.div>

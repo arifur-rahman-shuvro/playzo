@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '@/components/common/EmptyState';
 import { GameCard } from '@/components/game/GameCard';
@@ -7,6 +7,7 @@ import { allGames, listCategories } from '@/registry';
 import { assetUrl } from '@/utils/asset';
 
 export function HomePage() {
+  const reduce = useReducedMotion();
   const games = allGames();
   const categories = listCategories();
   const featured = games.slice(0, 6);
@@ -14,17 +15,20 @@ export function HomePage() {
 
   return (
     <>
-      <section className="relative isolate overflow-hidden border-b border-line">
+      <section className="theme-stage relative isolate overflow-hidden border-b border-line">
         <img
           src={assetUrl('assets/hero/hero-playzo.webp')}
           alt=""
           width={1920}
           height={1100}
+          // React 18 only forwards the lowercase attribute; it marks the hero as the LCP image.
+          {...{ fetchpriority: 'high' }}
+          decoding="async"
           className="absolute inset-0 -z-10 h-full w-full object-cover object-[75%_center]"
         />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-bg via-bg/80 to-transparent sm:via-bg/40" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-bg via-bg/85 to-bg/20 sm:via-bg/40 sm:to-transparent" />
         <div className="container-page flex min-h-[60vh] flex-col justify-center py-20 sm:min-h-[70vh]">
-          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: 'easeOut' }} className="max-w-xl">
+          <motion.div initial={reduce ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: 'easeOut' }} className="max-w-xl">
             <p className="text-sm font-medium text-accent">Instant browser games</p>
             <h1 className="mt-3 text-4xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">Open. Play. Enjoy.</h1>
             <p className="mt-5 max-w-md text-base leading-relaxed text-muted sm:text-lg">

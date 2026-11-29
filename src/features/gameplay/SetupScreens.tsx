@@ -10,7 +10,7 @@ export function ModeMenu({ game, onSelect }: { game: GameManifest; onSelect: (m:
   };
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-3 px-4 py-10">
-      <h2 className="text-2xl font-semibold tracking-tight">{game.name}</h2>
+      <h1 className="text-2xl font-semibold tracking-tight">{game.name}</h1>
       <p className="mb-2 text-sm text-muted">Choose how you want to play.</p>
       {game.modes.map((m) => (
         <button key={m} type="button" onClick={() => onSelect(m)} className="rounded-2xl border border-line bg-surface p-4 text-left transition-colors hover:border-accent/60">
@@ -56,7 +56,7 @@ export function PlayerSetup({ game, mode, initialDifficulty, onBack, onStart }: 
   return (
     <form onSubmit={submit} className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 py-10">
       <div>
-        <h2 className="text-2xl font-semibold tracking-tight">{MODE_LABEL[mode]}</h2>
+        <h1 className="text-2xl font-semibold tracking-tight">{MODE_LABEL[mode]}</h1>
         <p className="mt-1 text-sm text-muted">Names are temporary and disappear when you leave.</p>
       </div>
 

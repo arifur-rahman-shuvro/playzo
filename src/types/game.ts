@@ -30,6 +30,8 @@ export interface GameResult {
   scores: Record<string, number>;
   /** Short line for the game-over screen, e.g. "Player 1 wins". */
   summary?: string;
+  /** Optional: how the game-over screen should feel. Derived from `winnerId` when omitted (solo games can set it). */
+  outcome?: 'win' | 'lose' | 'draw';
 }
 
 /** Props every game module receives from the platform. */

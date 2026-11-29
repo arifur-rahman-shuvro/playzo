@@ -44,3 +44,15 @@
   --danger: 205 52 70;
   --line: 221 225 234;
 }
+
+/* Always-dark stage: for sections painted over dark photographic art (hero), independent of the theme. */
+.theme-stage {
+  color-scheme: dark;
+  --bg: 11 13 18;
+  --fg: 245 247 250;
+  --muted: 154 163 178;
+  --accent: 139 124 255;
+  --accent-fg: 11 13 18;
+  --line: 39 46 59;
+  color: rgb(var(--fg));
+}

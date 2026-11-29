@@ -1,7 +1,7 @@
 // Generates PLAYZO brand/visual assets (SVG + raster) from code.
 // Usage: NODE_PATH=$(npm root -g) node scripts/generate-assets.mjs
 // Requires `sharp` (not a project dependency; only needed to regenerate assets).
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -12,6 +12,13 @@ const out = (p) => {
   const f = join(root, p);
   mkdirSync(dirname(f), { recursive: true });
   return f;
+};
+
+// Photoreal sources (Blender Cycles renders, see scripts/blender/). When present they replace the vector
+// fallbacks for hero, empty-library and the og background. Logo, mark and app icons always stay vector.
+const photo = (name) => {
+  const f = join(root, '..', 'design-src', 'photoreal', name);
+  return existsSync(f) ? f : null;
 };
 
 const DARK = { bg: '#0B0D12', surface: '#121722', text: '#F5F7FA', muted: '#9AA3B2', accent: '#8B7CFF' };
@@ -113,7 +120,9 @@ ${sphere(1830, 560, 30, '#C9C1FF', '#6F5FE0')}
 <g fill="#F5F7FA" opacity="0.5"><circle cx="1100" cy="620" r="3"/><circle cx="1750" cy="260" r="2.5"/><circle cx="1880" cy="760" r="3"/><circle cx="1010" cy="860" r="2"/><circle cx="1620" cy="1010" r="2.5"/></g>
 </svg>`;
 writeFileSync(out('../design-src/hero.svg'), heroSvg);
-await sharp(Buffer.from(heroSvg)).webp({ quality: 82 }).toFile(out('assets/hero/hero-playzo.webp'));
+const heroPhoto = photo('hero.webp');
+if (heroPhoto) await sharp(heroPhoto).resize(1920, 1100, { fit: 'cover' }).webp({ quality: 84, effort: 6 }).toFile(out('assets/hero/hero-playzo.webp'));
+else await sharp(Buffer.from(heroSvg)).webp({ quality: 82 }).toFile(out('assets/hero/hero-playzo.webp'));
 
 // ---------- Empty library 1000x700 ----------
 const emptySvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700">
@@ -128,7 +137,9 @@ ${cube(720, 400, 60, violet, 60)}
 ${sphere(300, 300, 28, '#A9CBFF', '#33569F')}
 </svg>`;
 writeFileSync(out('../design-src/empty-library.svg'), emptySvg);
-await sharp(Buffer.from(emptySvg)).webp({ quality: 85 }).toFile(out('assets/placeholders/empty-library.webp'));
+const emptyPhoto = photo('empty-library.webp');
+if (emptyPhoto) await sharp(emptyPhoto).resize(1000, 700, { fit: 'cover' }).webp({ quality: 86, effort: 6 }).toFile(out('assets/placeholders/empty-library.webp'));
+else await sharp(Buffer.from(emptySvg)).webp({ quality: 85 }).toFile(out('assets/placeholders/empty-library.webp'));
 
 // ---------- Social cover 1200x630 ----------
 const wm = wordmark(DARK.text);
@@ -147,7 +158,18 @@ ${sphere(1010, 190, 50, '#C9C1FF', '#5547C8')}
 <text x="84" y="470" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="40" font-weight="500" fill="${DARK.muted}" letter-spacing="0.5">Open. Play. Enjoy.</text>
 </svg>`;
 writeFileSync(out('../design-src/og-cover.svg'), ogSvg);
-await sharp(Buffer.from(ogSvg)).png().toFile(out('assets/brand/og-cover.png'));
+const ogBg = photo('og-cover-bg.webp');
+if (ogBg) {
+  // Photoreal background + exact brand text drawn in code (image models garble lettering).
+  const ogText = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<g transform="translate(80 150)">${markGroup(DARK.accent, 84)}</g>
+<g transform="translate(80 300) scale(${wmScale})">${wm.svg}</g>
+<text x="84" y="470" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="40" font-weight="500" fill="${DARK.muted}" letter-spacing="0.5">Open. Play. Enjoy.</text>
+</svg>`;
+  await sharp(ogBg).resize(1200, 630, { fit: 'cover' }).composite([{ input: Buffer.from(ogText) }]).png().toFile(out('assets/brand/og-cover.png'));
+} else {
+  await sharp(Buffer.from(ogSvg)).png().toFile(out('assets/brand/og-cover.png'));
+}
 
 // ---------- App icons ----------
 const iconSvg = (markSize) => `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">

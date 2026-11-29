@@ -13,6 +13,7 @@ export function GameDetailsPage() {
     return (
       <div className="container-page">
         <EmptyState
+          level={1}
           title="Game not found"
           description="We could not find that game. It may have been removed or the link is wrong."
           action={

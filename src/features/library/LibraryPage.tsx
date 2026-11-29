@@ -69,7 +69,7 @@ export function LibraryPage() {
           ) : (
             <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {results.map((g) => (
-                <GameCard key={g.id} game={g} />
+                <GameCard key={g.id} game={g} headingLevel={2} />
               ))}
             </div>
           )}

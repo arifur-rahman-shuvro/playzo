@@ -70,12 +70,30 @@ src/styles        design tokens (dark + light) and Tailwind entry
 - Report scores with `onScoreUpdate(playerId, score)` and finish with `onGameEnd({ winnerId, scores, summary? })`.
 - Register every timer, animation frame and listener through `sdk.cleanup` (`setTimeout`, `setInterval`,
   `requestFrame`, `addListener`, `add`). They are all disposed automatically on unmount, restart and rematch.
-- Use `sdk.audio.beep(...)` for sound (Web Audio, no files). Respect `muted`.
+- Sound: `sdk.audio.play('click' | 'hover' | 'tick' | 'score' | 'win' | 'lose' | 'error' | 'countdown' | 'powerup', { pitch?, gain? })`
+  (or `sdk.audio.sfx.score()`). Procedural Web Audio, no files. `setMuted` / `setVolume` are in memory only; `beep(...)` still works.
+  `countdown` with `pitch: 2` is the "go" beep. Playback is throttled per effect and capped in polyphony.
+- Game over: `onGameEnd({ winnerId, scores, outcome? })`. The shell derives win / lose / draw (human winner = win, AI winner = lose,
+  none = draw); solo games can pass `outcome` explicitly. The shell plays the matching sound and animation (confetti on win).
 - AI opponents implement `AIPlayer` (`src/sdk/ai.ts`) inside the game folder, with algorithms that suit that game.
 
 ## Lifecycle
 
 `menu → setup → loading → ready → playing ⇄ paused → gameOver → rematch | exit` (reducer in `src/sdk/session.ts`).
+
+## Motion and sound
+
+Page transitions, card hover/tap, score pop (+N), 3-2-1 countdown, win/lose sequence, confetti and loading ring are in the shell.
+Everything respects `prefers-reduced-motion` (no slide/scale, no confetti, static loader). Sound is procedural Web Audio with mute and a
+volume slider in the match header; nothing is stored.
+
+## Photoreal assets
+
+`hero-playzo.webp`, `og-cover.png` (background + code-drawn text) and `empty-library.webp` come from Blender Cycles renders:
+`pip install bpy`, then `python3 scripts/blender/render_assets.py <hero|og|empty> raw.png [width] [samples]` and
+`python3 scripts/blender/post_process.py <kind> raw.png design-src/photoreal/<file>.webp`, then
+`NODE_PATH=$(npm root -g) node scripts/generate-assets.mjs`. Lighting is procedural (no HDRI is bundled). Logo, mark and app icons stay vector.
+You can still replace any of them with image-model output using `docs/ASSET-PROMPTS.md`.
 
 ## Not included on purpose
 

@@ -26,5 +26,5 @@ export const router = createBrowserRouter(
     // Gameplay uses its own full-viewport shell (no site header/footer).
     { path: '/play/:slug', element: <PlayPage />, errorElement: <RouteError /> },
   ],
-  { basename },
+  { basename, future: { v7_relativeSplatPath: true, v7_fetcherPersist: true, v7_normalizeFormMethod: true, v7_partialHydration: true, v7_skipActionErrorRevalidation: true } },
 );

@@ -84,3 +84,63 @@ describe('session lifecycle', () => {
     assert.deepEqual(ai.map((p) => p.kind), ['human', 'ai']);
   });
 });
+
+import { deriveOutcome } from '../src/sdk/outcome.ts';
+import { SFX_NAMES, VOICES, withDefaults } from '../src/sdk/sfx.ts';
+import type { Player } from '../src/types/game.ts';
+
+describe('outcome', () => {
+  const human: Player = { id: 'p1', name: 'A', kind: 'human' };
+  const ai: Player = { id: 'ai', name: 'CPU', kind: 'ai' };
+  it('human winner is a win, AI winner is a loss, no winner is a draw', () => {
+    assert.equal(deriveOutcome({ winnerId: 'p1', scores: {} }, [human, ai], 'ai'), 'win');
+    assert.equal(deriveOutcome({ winnerId: 'ai', scores: {} }, [human, ai], 'ai'), 'lose');
+    assert.equal(deriveOutcome({ winnerId: null, scores: {} }, [human, ai], 'ai'), 'draw');
+  });
+  it('an explicit outcome from the game wins over derivation', () => {
+    assert.equal(deriveOutcome({ winnerId: null, scores: {}, outcome: 'lose' }, [human], 'solo'), 'lose');
+  });
+});
+
+describe('procedural sfx voices', () => {
+  // Minimal recording stand-in for BaseAudioContext: proves every voice schedules sound without any file or network.
+  function fakeCtx() {
+    const log = { osc: 0, noise: 0, started: 0, maxStop: 0 };
+    const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} });
+    const node = (): Record<string, unknown> => {
+      const n: Record<string, unknown> = { connect: (x: unknown) => x };
+      return n;
+    };
+    const ctx = {
+      sampleRate: 8000,
+      createBuffer: (_c: number, len: number) => ({ getChannelData: () => new Float32Array(len) }),
+      createOscillator: () => {
+        log.osc++;
+        return { ...node(), type: 'sine', frequency: param(), detune: param(), start: () => log.started++, stop: (t: number) => (log.maxStop = Math.max(log.maxStop, t)) };
+      },
+      createBufferSource: () => {
+        log.noise++;
+        return { ...node(), buffer: null, start: () => log.started++, stop: (t: number) => (log.maxStop = Math.max(log.maxStop, t)) };
+      },
+      createGain: () => ({ ...node(), gain: param() }),
+      createBiquadFilter: () => ({ ...node(), type: 'lowpass', frequency: param(), Q: param() }),
+    };
+    return { ctx: ctx as unknown as BaseAudioContext, log };
+  }
+
+  it('has a voice for every advertised effect name', () => {
+    assert.deepEqual([...SFX_NAMES].sort(), Object.keys(VOICES).sort());
+    assert.equal(SFX_NAMES.length, 9);
+  });
+  for (const name of SFX_NAMES) {
+    it(`${name} schedules audio and reports a positive duration`, () => {
+      const { ctx, log } = fakeCtx();
+      const out = { connect: () => out } as unknown as AudioNode;
+      const dur = VOICES[name](ctx, out, 0, withDefaults());
+      assert.ok(dur > 0 && dur < 2, `duration ${dur}`);
+      assert.ok(log.osc + log.noise > 0);
+      assert.equal(log.started, log.osc + log.noise, 'every source is started');
+      assert.ok(log.maxStop > 0);
+    });
+  }
+});
