@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Engine, v3 } from '../src/games/mini-ping-pong/physics/engine';
+import { RuleEngine } from '../src/games/mini-ping-pong/physics/rules';
+import { BALL_R, NET_H, STEP, TOP } from '../src/games/mini-ping-pong/physics/constants';
+
+const run = (e: Engine, seconds: number, until?: () => boolean) => {
+  const n = Math.round(seconds / STEP);
+  for (let i = 0; i < n; i++) { e.step(STEP); if (until?.()) break; }
+};
+
+test('ITTF bounce: 30.5 cm drop rebounds to ~23 cm', () => {
+  const e = new Engine();
+  e.ball.p = v3(0, TOP + BALL_R + 0.305, 0.5);
+  let peak = 0, bounced = false;
+  for (let i = 0; i < 240 * 2; i++) {
+    e.step(STEP);
+    if (e.events.length) bounced = true;
+    if (bounced) peak = Math.max(peak, e.ball.p.y - (TOP + BALL_R));
+    if (bounced && e.ball.v.y < 0 && peak > 0.1) break;
+  }
+  assert.ok(peak > 0.215 && peak < 0.245, `peak ${peak}`);
+});
+
+test('no tunnelling at 30 m/s through table and net', () => {
+  const e = new Engine();
+  e.ball.p = v3(0, TOP + 0.5, 1.2);
+  e.ball.v = v3(0, -30, 0);
+  run(e, 0.05);
+  assert.ok(e.events.some((x) => x.type === 'table'));
+  assert.ok(e.ball.p.y > TOP);
+  const n = new Engine();
+  n.ball.p = v3(0.2, TOP + 0.05, 1);
+  n.ball.v = v3(0, 0, -30);
+  run(n, 0.1);
+  assert.ok(n.events.some((x) => x.type === 'net'));
+  assert.ok(n.ball.p.z > 0, 'ball must stay on the near side');
+});
+
+test('Magnus: topspin dips, backspin floats', () => {
+  const fly = (wz: number) => {
+    const e = new Engine();
+    e.netEnabled = false;
+    e.ball.p = v3(-1, 1.2, 0);
+    e.ball.v = v3(12, 0, 0);
+    e.ball.w = v3(0, 0, wz);
+    run(e, 0.12);
+    return e.ball.p.y;
+  };
+  const none = fly(0), top = fly(-400), back = fly(400);
+  assert.ok(top < none - 0.01, `topspin ${top} vs ${none}`);
+  assert.ok(back > none + 0.01, `backspin ${back} vs ${none}`);
+});
+
+test('bounce with topspin accelerates forward; backspin slows/kicks back', () => {
+  const bounce = (wz: number) => {
+    const e = new Engine();
+    e.ball.p = v3(0, TOP + 0.2, 0.2);
+    e.ball.v = v3(2, -3, 0.0);
+    e.ball.w = v3(0, 0, wz);
+    run(e, 0.5, () => e.events.length > 0);
+    return e.ball.v.x;
+  };
+  assert.ok(bounce(-300) > bounce(0) + 0.3);
+  assert.ok(bounce(300) < bounce(0) - 0.3);
+});
+
+test('paddle hits ball back with energy; fast swing sweeps through', () => {
+  const e = new Engine();
+  e.netEnabled = false;
+  e.paddles[0] = { pos: v3(0, TOP + 0.2, 1.5), vel: v3(0, 0, -25), n: v3(0, 0, -1), radius: 0.075, active: true };
+  e.ball.p = v3(0, TOP + 0.2, 1.3);
+  e.ball.v = v3(0, 0, 0);
+  for (let i = 0; i < 60 && !e.events.length; i++) { e.step(STEP); e.paddles[0].pos.z += e.paddles[0].vel.z * STEP; }
+  assert.ok(e.events.some((x) => x.type === 'paddle'));
+  assert.ok(e.ball.v.z < -40, `vz ${e.ball.v.z}`);
+});
+
+test('net: slow ball stops, cord adds deflection', () => {
+  const e = new Engine();
+  e.ball.p = v3(0, TOP + 0.08, 0.5);
+  e.ball.v = v3(0, 0, -12);
+  run(e, 0.2);
+  assert.ok(e.events.some((x) => x.type === 'net'));
+  assert.ok(e.ball.p.z > 0);
+  const c = new Engine();
+  c.ball.p = v3(0, TOP + NET_H + 0.002, 0.5);
+  c.ball.v = v3(0, 0, -12);
+  run(c, 0.2);
+  assert.ok(c.events.some((x) => x.type === 'netcord'));
+});
+
+// ---------------- rules ----------------
+const T = (side: 0 | 1) => ({ type: 'table' as const, side, speed: 5, x: 0, z: 0, t: 0 });
+const Pd = (player: 0 | 1) => ({ type: 'paddle' as const, player, speed: 5, offCentre: 0, t: 0 });
+const F = { type: 'floor' as const, speed: 3, t: 0 };
+
+test('rules: legal serve then rally, no-return gives the point', () => {
+  const r = new RuleEngine(0);
+  r.startServe();
+  assert.equal(r.onEvent(Pd(0)), null);
+  assert.equal(r.onEvent(T(0)), null);
+  assert.deepEqual(r.onEvent(T(1)), { kind: 'valid-serve' });
+  assert.equal(r.onEvent(Pd(1)), null);
+  assert.equal(r.onEvent(T(0)), null);
+  assert.deepEqual(r.onEvent(F), { kind: 'point', winner: 1, reason: 'no-return' });
+});
+
+test('rules: serve faults, let, volley, double hit, own-side', () => {
+  let r = new RuleEngine(0); r.startServe(); r.onEvent(Pd(0));
+  assert.deepEqual(r.onEvent(T(1)), { kind: 'point', winner: 1, reason: 'serve-fault' });
+  r = new RuleEngine(0); r.startServe(); r.onEvent(Pd(0)); r.onEvent(T(0)); r.onEvent({ type: 'netcord', speed: 3, t: 0 });
+  assert.deepEqual(r.onEvent(T(1)), { kind: 'let' });
+  assert.equal(r.phase, 'serve');
+  assert.equal(r.score[0] + r.score[1], 0);
+  r = new RuleEngine(0); r.startServe(); r.onEvent(Pd(0)); r.onEvent(T(0));
+  assert.deepEqual(r.onEvent(Pd(1)), { kind: 'point', winner: 0, reason: 'volley' });
+  r = new RuleEngine(0); r.startServe(); r.onEvent(Pd(0)); r.onEvent(T(0)); r.onEvent(T(1)); r.onEvent(T(1));
+  assert.equal(r.phase, 'dead');
+  r = new RuleEngine(0); r.startServe(); r.onEvent(Pd(0)); r.onEvent(T(0)); r.onEvent(T(1)); r.onEvent(Pd(1));
+  assert.deepEqual(r.onEvent(Pd(1)), { kind: 'point', winner: 0, reason: 'double-hit' });
+  r = new RuleEngine(0); r.startServe(); r.onEvent(Pd(0)); r.onEvent(T(0)); r.onEvent(T(1)); r.onEvent(Pd(1));
+  assert.deepEqual(r.onEvent(T(1)), { kind: 'point', winner: 0, reason: 'own-side' });
+});
+
+test('rules: serve rotation every 2 pts, alternate at deuce, win by 2, best of 3', () => {
+  const r = new RuleEngine(0);
+  const seq: number[] = [];
+  const point = (w: 0 | 1) => { r.startServe(); seq.push(r.server); r.score[w]++; };
+  [0, 0, 1, 1, 0, 0].forEach((w) => point(w as 0 | 1));
+  assert.deepEqual(seq, [0, 0, 1, 1, 0, 0]);
+  const g = new RuleEngine(0);
+  g.score = [10, 10];
+  g.startServe(); g.onEvent(Pd(0)); g.onEvent(T(0)); g.onEvent(T(1)); g.onEvent(F);
+  assert.equal(g.gameWinner, null, '11-10 is not a win');
+  g.startServe();
+  assert.equal(g.server, 1, 'deuce alternates every point');
+  g.onEvent(Pd(1)); g.onEvent(T(0)); // serve to the wrong half
+  assert.equal(g.gameWinner, 0);
+  assert.equal(g.games[0], 1);
+  assert.equal(g.matchWinner, null);
+  g.nextGame();
+  assert.equal(g.firstServer, 1);
+  assert.deepEqual(g.score, [0, 0]);
+});
