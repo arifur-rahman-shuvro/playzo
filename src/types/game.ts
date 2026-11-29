@@ -18,6 +18,16 @@ export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   expert: 'Expert',
 };
 
+/** A per-game setup choice rendered by the platform on the pre-match screen (memory only, never persisted). */
+export interface GameOption {
+  id: string;
+  label: string;
+  choices: { value: string; label: string }[];
+  default: string;
+  /** Show only in these modes (all modes when omitted). */
+  modes?: GameMode[];
+}
+
 export interface Player {
   id: string;
   name: string;
@@ -39,6 +49,8 @@ export interface GameProps {
   mode: GameMode;
   players: Player[];
   difficulty?: Difficulty;
+  /** Values of the manifest `options` chosen on the setup screen (option id -> choice value). */
+  settings?: Record<string, string>;
   paused: boolean;
   muted: boolean;
   /** Shared services: cleanup registry, audio, etc. Dispose is handled by the platform. */
@@ -65,6 +77,8 @@ export interface GameManifest {
   /** Required when `modes` includes "ai". */
   difficulties?: Difficulty[];
   players: { min: number; max: number };
+  /** Optional extra setup choices (e.g. match length). */
+  options?: GameOption[];
   controls?: { keyboard?: string; touch?: string };
   /** Lazy-loaded game module. Nothing is imported until the game is opened. */
   loader: () => Promise<{ default: GameComponent }>;

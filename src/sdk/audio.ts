@@ -2,7 +2,7 @@
  * Web Audio wrapper for games and the shell. No audio files, no network, no storage:
  * mute and volume live in memory only. The AudioContext is created lazily on first use.
  */
-import { MIN_INTERVAL_MS, VOICES, withDefaults, type SfxName, type SfxOptions } from './sfx';
+import { MIN_INTERVAL_MS, VOICES, withDefaults, type SfxName, type SfxOptions, type Voice } from './sfx';
 
 export type { SfxName, SfxOptions } from './sfx';
 export { SFX_NAMES } from './sfx';
@@ -15,6 +15,11 @@ export interface AudioController {
   readonly volume: number;
   /** Play a named procedural sound effect. No-op while muted or if Web Audio is unavailable. */
   play: (name: SfxName, options?: SfxOptions) => void;
+  /**
+   * Play a game-specific synthesized voice (same signature as the built-in ones, see `sfx.ts`).
+   * `key` throttles repeats (`minIntervalMs`, default 25 ms); respects mute, volume and the polyphony cap.
+   */
+  playVoice: (voice: Voice, options?: SfxOptions & { key?: string; minIntervalMs?: number }) => void;
   /** Shortcuts for the common effects. */
   sfx: Record<SfxName, (options?: SfxOptions) => void>;
   /** Play a single short synthesized tone (kept for backwards compatibility). */
@@ -94,6 +99,33 @@ export function createAudio(initialMuted = false, initialVolume = 0.7): AudioCon
     }, Math.ceil((dur + 0.1) * 1000));
   };
 
+  const lastCustom = new Map<string, number>();
+  const playVoice: AudioController['playVoice'] = (voice, options) => {
+    if (muted || volume <= 0) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const key = options?.key ?? '_';
+    const prev = lastCustom.get(key);
+    if (prev !== undefined && now - prev < (options?.minIntervalMs ?? 25)) return;
+    if (active >= MAX_VOICES) return;
+    const c = getCtx();
+    if (!c || !master) return;
+    if (c.state === 'suspended') void c.resume();
+    lastCustom.set(key, now);
+    const o = withDefaults(options);
+    let out: AudioNode = master;
+    if (o.gain !== 1) {
+      const g = c.createGain();
+      g.gain.value = Math.min(1.5, Math.max(0, o.gain));
+      g.connect(master);
+      out = g;
+    }
+    active++;
+    const dur = voice(c, out, c.currentTime + 0.002, o);
+    window.setTimeout(() => {
+      active = Math.max(0, active - 1);
+    }, Math.ceil((dur + 0.1) * 1000));
+  };
+
   const sfx = {} as Record<SfxName, (options?: SfxOptions) => void>;
   (Object.keys(VOICES) as SfxName[]).forEach((n) => {
     sfx[n] = (options) => play(n, options);
@@ -115,6 +147,7 @@ export function createAudio(initialMuted = false, initialVolume = 0.7): AudioCon
       return volume;
     },
     play,
+    playVoice,
     sfx,
     unlock,
     beep: (frequency = 440, durationMs = 120, type = 'sine', vol = 0.08) => {

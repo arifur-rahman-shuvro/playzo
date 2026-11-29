@@ -15,6 +15,7 @@ export interface SessionState {
   phase: Phase;
   mode: GameMode | null;
   difficulty: Difficulty | null;
+  settings: Record<string, string>;
   players: Player[];
   scores: Record<string, number>;
   /** Bumped on every (re)start so the game component remounts with a clean state. */
@@ -28,6 +29,7 @@ export type SessionAction =
   | { type: 'SELECT_MODE'; mode: GameMode }
   | { type: 'SET_DIFFICULTY'; difficulty: Difficulty }
   | { type: 'SET_PLAYERS'; players: Player[] }
+  | { type: 'SET_SETTINGS'; settings: Record<string, string> }
   | { type: 'BEGIN' }
   | { type: 'READY' }
   | { type: 'START' }
@@ -43,6 +45,7 @@ export const initialSession: SessionState = {
   phase: 'menu',
   mode: null,
   difficulty: null,
+  settings: {},
   players: [],
   scores: {},
   matchId: 0,
@@ -59,6 +62,8 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       return { ...state, mode: action.mode, phase: 'setup' };
     case 'SET_DIFFICULTY':
       return { ...state, difficulty: action.difficulty };
+    case 'SET_SETTINGS':
+      return { ...state, settings: action.settings };
     case 'SET_PLAYERS':
       return { ...state, players: action.players, scores: zeroScores(action.players) };
     case 'BEGIN':

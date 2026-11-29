@@ -93,11 +93,14 @@ export function GameShell({ game }: { game: GameManifest }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [state.phase]);
 
+  // iOS Safari has no Fullscreen API for elements: fall back to an "immersive" CSS mode that hides the header.
+  const [immersive, setImmersive] = useState(false);
+  const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
   const toggleFullscreen = () => {
-    if (document.fullscreenElement) void document.exitFullscreen();
+    if (!canFullscreen) setImmersive((v) => !v);
+    else if (document.fullscreenElement) void document.exitFullscreen();
     else void viewportRef.current?.requestFullscreen?.();
   };
-  const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
 
   const handlers = useMemo(
     () => ({
@@ -110,7 +113,8 @@ export function GameShell({ game }: { game: GameManifest }) {
     [exit],
   );
 
-  const startMatch = (players: Player[], difficulty: Difficulty | null) => {
+  const startMatch = (players: Player[], difficulty: Difficulty | null, settings: Record<string, string> = {}) => {
+    dispatch({ type: 'SET_SETTINGS', settings });
     if (difficulty) dispatch({ type: 'SET_DIFFICULTY', difficulty });
     dispatch({ type: 'SET_PLAYERS', players });
     dispatch({ type: 'BEGIN' });
@@ -154,6 +158,7 @@ export function GameShell({ game }: { game: GameManifest }) {
           mode: state.mode,
           players: state.players,
           difficulty: state.difficulty ?? undefined,
+          settings: state.settings,
           // true until the match is running: games must not advance while paused is true
           paused: !running,
           muted,
@@ -164,7 +169,7 @@ export function GameShell({ game }: { game: GameManifest }) {
 
   return (
     <div className="flex h-[100dvh] flex-col bg-bg text-fg" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
-      <header className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+      <header className={`${immersive ? 'hidden ' : ''}flex flex-wrap items-center gap-2 border-b border-line px-3 py-2`}>
         <div className="mr-auto min-w-0">
           <h1 className="truncate text-sm font-semibold sm:text-base">{game.name}</h1>
           <p className="text-xs text-muted" aria-live="polite">
@@ -194,18 +199,21 @@ export function GameShell({ game }: { game: GameManifest }) {
             <RestartIcon />
           </button>
           <VolumeControl compact muted={muted} volume={volume} onToggleMute={() => setMuted((m) => !m)} onVolume={setVolume} />
-          {canFullscreen && (
-            <button type="button" className="btn btn-ghost !px-3" aria-label="Toggle fullscreen" onClick={toggleFullscreen}>
-              <FullscreenIcon />
-            </button>
-          )}
+          <button type="button" className="btn btn-ghost !px-3" aria-label="Toggle fullscreen" onClick={toggleFullscreen}>
+            <FullscreenIcon />
+          </button>
           <button type="button" className="btn btn-ghost !px-3" aria-label="Exit game" onClick={exit}>
             <ExitIcon />
           </button>
         </div>
       </header>
 
-      <main ref={viewportRef} className="relative flex-1 overflow-hidden bg-surface">
+      <main ref={viewportRef} className="relative flex-1 touch-none select-none overflow-hidden overscroll-none bg-surface">
+        {immersive && (
+          <button type="button" className="btn btn-secondary absolute right-3 top-3 z-20 !min-h-[40px] !px-3" aria-label="Leave fullscreen" onClick={() => setImmersive(false)}>
+            <FullscreenIcon />
+          </button>
+        )}
         {gameProps && (
           <ErrorBoundary
             key={state.matchId}

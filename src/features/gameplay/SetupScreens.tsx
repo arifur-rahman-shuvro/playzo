@@ -27,13 +27,15 @@ interface SetupProps {
   mode: GameMode;
   initialDifficulty: Difficulty | null;
   onBack: () => void;
-  onStart: (players: Player[], difficulty: Difficulty | null) => void;
+  onStart: (players: Player[], difficulty: Difficulty | null, settings: Record<string, string>) => void;
 }
 
 export function PlayerSetup({ game, mode, initialDifficulty, onBack, onStart }: SetupProps) {
   const levels = game.difficulties ?? [];
   const [difficulty, setDifficulty] = useState<Difficulty | null>(initialDifficulty ?? (mode === 'ai' ? levels[0] ?? null : null));
   const [players, setPlayers] = useState<Player[]>(() => defaultPlayers(mode, game, initialDifficulty));
+  const options = (game.options ?? []).filter((o) => !o.modes || o.modes.includes(mode));
+  const [settings, setSettings] = useState<Record<string, string>>(() => Object.fromEntries((game.options ?? []).map((o) => [o.id, o.default])));
   const max = Math.max(game.players.max, 2);
   const min = Math.max(game.players.min, 2);
 
@@ -50,6 +52,7 @@ export function PlayerSetup({ game, mode, initialDifficulty, onBack, onStart }: 
     onStart(
       mode === 'ai' ? final.map((p) => (p.kind === 'ai' && difficulty ? { ...p, name: `AI (${DIFFICULTY_LABEL[difficulty]})` } : p)) : final,
       mode === 'ai' ? difficulty : null,
+      settings,
     );
   };
 
@@ -72,6 +75,19 @@ export function PlayerSetup({ game, mode, initialDifficulty, onBack, onStart }: 
           </div>
         </fieldset>
       )}
+
+      {options.map((o) => (
+        <fieldset key={o.id}>
+          <legend className="mb-2 text-sm font-medium">{o.label}</legend>
+          <div className="flex flex-wrap gap-2">
+            {o.choices.map((c) => (
+              <button key={c.value} type="button" aria-pressed={settings[o.id] === c.value} onClick={() => setSettings((s) => ({ ...s, [o.id]: c.value }))} className={`btn ${settings[o.id] === c.value ? 'btn-primary' : 'btn-secondary'} !min-h-[40px]`}>
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      ))}
 
       {mode !== 'ai' && (
         <fieldset className="space-y-3">

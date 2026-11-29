@@ -88,7 +88,7 @@ export class Engine {
     let remaining = 1;
     let sx = b.v.x, sy = b.v.y, sz = b.v.z;
     // segment displacement over the full step (trapezoid)
-    const dx = 0.5 * (sx + vx1) * dt, dy = 0.5 * (sy + vy1) * dt, dz = 0.5 * (sz + vz1) * dt;
+    let dx = 0.5 * (sx + vx1) * dt, dy = 0.5 * (sy + vy1) * dt, dz = 0.5 * (sz + vz1) * dt;
     b.v.x = vx1; b.v.y = vy1; b.v.z = vz1;
     let p0x = b.p.x, p0y = b.p.y, p0z = b.p.z;
     let frac0 = 0; // fraction of the whole step already consumed (paddle positions use it)
@@ -151,9 +151,14 @@ export class Engine {
         p0y = TOP + BALL_R;
         this.events.push({ type: 'table', side: sideOfZ(pz), speed: speedIn, x: px, z: pz, t: tAbs });
       } else if (kind === 'floor') {
-        this.contact(0, 1, 0, 0, 0, 0, FLOOR_E, FLOOR_MU);
         p0y = BALL_R;
-        this.events.push({ type: 'floor', speed: speedIn, t: tAbs });
+        if (-b.v.y < 0.6) {
+          // resting / rolling: no bounce, no event
+          b.v.y = 0; b.v.x *= 0.985; b.v.z *= 0.985; b.w.x *= 0.98; b.w.y *= 0.98; b.w.z *= 0.98;
+        } else {
+          this.contact(0, 1, 0, 0, 0, 0, FLOOR_E, FLOOR_MU);
+          this.events.push({ type: 'floor', speed: speedIn, t: tAbs });
+        }
       } else if (kind === 'net') {
         const yc = pz;
         if (yc >= TOP + NET_H - 0.01) {
@@ -182,6 +187,8 @@ export class Engine {
         p0x += nx * push; p0y += ny * push; p0z += nz * push;
         this.events.push({ type: 'paddle', player: which as 0 | 1, speed: Math.hypot(b.v.x, b.v.y, b.v.z), offCentre: off, t: tAbs });
       }
+      // displacement for the rest of the step uses the post-impact velocity
+      dx = b.v.x * dt; dy = b.v.y * dt; dz = b.v.z * dt;
       frac0 += remaining * bestT;
       remaining *= 1 - bestT;
       if (remaining < 1e-6) break;

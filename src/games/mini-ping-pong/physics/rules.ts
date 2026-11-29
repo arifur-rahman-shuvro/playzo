@@ -22,9 +22,9 @@ export class RuleEngine {
   firstServer: 0 | 1;
   server: 0 | 1;
   phase: 'serve' | 'rally' | 'dead' = 'serve';
-  private stage: 'toss' | 'hit' | 'ownBounce' = 'toss';
-  private lastHitter: 0 | 1;
-  private bouncedOpp = false;
+  stage: 'toss' | 'hit' | 'ownBounce' = 'toss';
+  lastHitter: 0 | 1;
+  bouncedOpp = false;
   private netTouched = false;
   gameWinner: 0 | 1 | null = null;
   matchWinner: 0 | 1 | null = null;
