@@ -1,0 +1,83 @@
+# PLAYZO
+
+**Open. Play. Enjoy.** A free, static, instant browser gaming platform. No accounts, no backend, no database,
+no tracking. Play solo, with friends on the same device, or against client-side AI.
+
+## Status
+
+Platform shell is built (Phase 2). **The game registry is intentionally empty**: games are added one at a time
+(Phase 3) after their requirements are approved.
+
+## Stack
+
+React 18 · TypeScript (strict) · Vite · Tailwind CSS 3 · React Router 6 · Framer Motion. Self-hosted Inter font.
+
+## Develop
+
+```bash
+npm install
+npm run dev        # http://localhost:5173/playzo/
+npm run check      # typecheck + storage-policy check + unit tests
+npm run build
+```
+
+`vite.config.ts` uses base `/playzo/` (GitHub Pages project site). For a custom domain or root hosting, build with
+`VITE_BASE=/ npm run build`.
+
+## Deploy (GitHub Pages)
+
+`.github/workflows/deploy.yml` builds on every push to `main` and publishes `dist/`. One-time setup: in the repo go to
+**Settings → Pages → Build and deployment → Source: GitHub Actions**. The workflow copies `index.html` to `404.html`
+so deep links (`/playzo/games/...`) work on a static host.
+
+Free-tier notes: GitHub Pages has a ~1 GB site limit, a ~100 GB/month soft bandwidth limit, and no uptime guarantee.
+The repository must be public on the free plan.
+
+## Session-only data policy
+
+Gameplay data (names, scores, difficulty, match history, preferences) lives in runtime memory only and resets on
+refresh or when leaving a game. Nothing is written to localStorage, sessionStorage, IndexedDB or cookies.
+`npm run check:storage` fails the build if source code touches them.
+
+## Structure
+
+```
+public/assets/{brand,hero,placeholders,ui,games}   static assets
+public/icons                                       app icons
+design-src/                                        SVG sources of the raster assets
+scripts/generate-assets.mjs                        regenerates brand/hero/icon assets (needs sharp)
+src/app           router + providers (theme)
+src/components    common, layout, navigation, game, ui
+src/features      home, library, game-details, gameplay (shell + setup screens)
+src/games         one folder per game (empty)
+src/registry      game manifests + validation + search (games.ts is empty)
+src/sdk           session lifecycle, cleanup registry, audio, AIPlayer contract
+src/styles        design tokens (dark + light) and Tailwind entry
+```
+
+## Adding a game
+
+1. Create `src/games/<slug>/index.tsx` with a default export component that takes `GameProps` (`src/types/game.ts`).
+2. Put game rules, rendering, scoring and AI inside that folder. The platform never contains game mechanics.
+3. Register it in `src/registry/games.ts` with a lazy `loader: () => import('@/games/<slug>')`.
+   Only declare `ai` mode if a working opponent exists and list its `difficulties`; the validator enforces this.
+4. Put assets under `public/assets/games/<slug>/` and point `thumbnail` at them.
+
+### Game contract
+
+- `paused` is `true` until the match is running: **do not advance game state while it is true**.
+- Call `onReady()` when loaded; the platform shows a Start overlay and begins the match (or call `onStart()` yourself).
+- Report scores with `onScoreUpdate(playerId, score)` and finish with `onGameEnd({ winnerId, scores, summary? })`.
+- Register every timer, animation frame and listener through `sdk.cleanup` (`setTimeout`, `setInterval`,
+  `requestFrame`, `addListener`, `add`). They are all disposed automatically on unmount, restart and rematch.
+- Use `sdk.audio.beep(...)` for sound (Web Audio, no files). Respect `muted`.
+- AI opponents implement `AIPlayer` (`src/sdk/ai.ts`) inside the game folder, with algorithms that suit that game.
+
+## Lifecycle
+
+`menu → setup → loading → ready → playing ⇄ paused → gameOver → rematch | exit` (reducer in `src/sdk/session.ts`).
+
+## Not included on purpose
+
+Online multiplayer (needs servers; would be proposed with costs and security notes first), accounts, analytics,
+persistent leaderboards, paid or external AI APIs.
