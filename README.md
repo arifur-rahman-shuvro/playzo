@@ -5,8 +5,8 @@ no tracking. Play solo, with friends on the same device, or against client-side 
 
 ## Status
 
-Platform shell is built (Phase 2). **The game registry is intentionally empty**: games are added one at a time
-(Phase 3) after their requirements are approved.
+Platform shell is built. Games are added one at a time after their requirements are approved; **Game 01, Mini Ping Pong,
+is in the registry.**
 
 ## Stack
 
@@ -49,8 +49,8 @@ scripts/generate-assets.mjs                        regenerates brand/hero/icon a
 src/app           router + providers (theme)
 src/components    common, layout, navigation, game, ui
 src/features      home, library, game-details, gameplay (shell + setup screens)
-src/games         one folder per game (empty)
-src/registry      game manifests + validation + search (games.ts is empty)
+src/games         one folder per game (mini-ping-pong)
+src/registry      game manifests + validation + search (games.ts lists the approved games)
 src/sdk           session lifecycle, cleanup registry, audio, AIPlayer contract
 src/styles        design tokens (dark + light) and Tailwind entry
 ```
@@ -94,6 +94,9 @@ volume slider in the match header; nothing is stored.
 `python3 scripts/blender/post_process.py <kind> raw.png design-src/photoreal/<file>.webp`, then
 `NODE_PATH=$(npm root -g) node scripts/generate-assets.mjs`. Lighting is procedural (no HDRI is bundled). Logo, mark and app icons stay vector.
 You can still replace any of them with image-model output using `docs/ASSET-PROMPTS.md`.
+
+## Games
+- **Mini Ping Pong** (`mini-ping-pong`) — vs AI + local 2-player, custom physics. See [docs/GAME-MINI-PING-PONG.md](docs/GAME-MINI-PING-PONG.md). Browser checks: `node scripts/e2e-pingpong.cjs`; AI harness: `npx tsx scripts/ai-sim.ts`.
 
 ## Not included on purpose
 

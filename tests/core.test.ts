@@ -19,8 +19,9 @@ const fake = (over: Partial<GameManifest> = {}): GameManifest => ({
 });
 
 describe('registry', () => {
-  it('ships empty (no games until the owner provides names)', () => {
-    assert.equal(games.length, 0);
+  it('only contains games the owner has named, each with a valid manifest', () => {
+    assert.deepEqual(games.map((g) => g.slug), ['mini-ping-pong']);
+    for (const g of games) assert.deepEqual(validateManifest(g), []);
   });
   it('rejects AI mode without difficulties', () => {
     assert.ok(validateManifest(fake({ modes: ['ai'] })).some((p) => p.includes('ai mode requires difficulties')));

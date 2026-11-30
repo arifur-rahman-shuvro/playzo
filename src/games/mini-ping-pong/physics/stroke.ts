@@ -190,6 +190,7 @@ function solveGrid(ball: Ball, player: 0 | 1, type: GridType, aim: Aim): StrokeS
   for (const s of g.s) for (const ph of g.phi) for (const b of g.beta) for (const psi of psis) tryC({ s, phi: rad(ph), beta: rad(b), psi });
   // refine around the best (twice, shrinking steps)
   for (const scale of [1, 0.5]) {
+    if (best!.score < 0.18) break; // already accurate enough
     const b0: StrokeSolution = best!;
     for (const ds of [-0.8, 0, 0.8]) for (const dp of [-4, 0, 4]) for (const dpsi of [-2.5, 0, 2.5]) {
       if (!ds && !dp && !dpsi) continue;

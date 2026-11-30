@@ -1,4 +1,5 @@
 import type { GameManifest } from '@/types/game';
+import { miniPingPong } from '@/games/mini-ping-pong/manifest';
 
 /**
  * The game registry. Intentionally EMPTY: games are added one at a time, after
@@ -11,4 +12,4 @@ import type { GameManifest } from '@/types/game';
  *     loader: () => import('@/games/example'),
  *   }
  */
-export const games: GameManifest[] = [];
+export const games: GameManifest[] = [miniPingPong];

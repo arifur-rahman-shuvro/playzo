@@ -75,6 +75,8 @@ export class MatchSim {
   private commitAcc = 0;
   rallyHits = 0;
   longestRally = 0;
+  /** Event counters (diagnostics / tests). */
+  stats: Record<string, number> = {};
   /** Debug hook: called with every committed stroke plan. */
   onPlan?: (info: Record<string, unknown>) => void;
 
@@ -191,6 +193,8 @@ export class MatchSim {
 
   private onPhysEvent(ev: PhysEvent) {
     const r = this.rules.onEvent(ev);
+    const sk = ev.type === 'paddle' ? `hit${ev.player}` : ev.type;
+    this.stats[sk] = (this.stats[sk] ?? 0) + 1;
     if (ev.type === 'paddle') {
       const c = this.players[ev.player];
       const st = c.stroke?.type ?? 'drive';

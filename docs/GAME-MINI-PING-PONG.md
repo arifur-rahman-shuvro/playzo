@@ -1,0 +1,50 @@
+# Game 01 — Mini Ping Pong
+
+Two modes: **vs AI** (player-side 3D perspective, photoreal hall) and **local 2-player** (true overhead camera, one device).
+Everything runs in the browser: no backend, no storage, no network at play time. All assets are built from scripts in
+`scripts/blender/` (Blender via `pip install bpy`) and shipped as glTF + WebP + one HDR.
+
+## Controls
+| | Mouse / keyboard | Touch |
+|---|---|---|
+| Move | mouse, or WASD / arrows | drag |
+| Toss / swing | click or Space (first press tosses on serve, second hits it) | tap |
+| Backspin push | right-click, Shift+click, Q | second finger, or the on-screen **Push** button |
+| Aim | move sideways while you swing | swipe sideways while you swing |
+| Local P1 / P2 | WASD+Space (Q push) / arrows+Enter (`.` push) | each player's touch is bound to the half it first touches |
+
+## Architecture (`src/games/mini-ping-pong/`)
+- `physics/` — pure TypeScript, no Three.js, unit-tested headless.
+  - `engine.ts` 240 Hz fixed step, swept collisions (no tunnelling), quadratic drag, Magnus lift, unified contact impulse (restitution + stick/Coulomb friction on the slip velocity, hollow-sphere inertia) for table, paddle, floor; thin net with cord deflection.
+  - `rules.ts` ITTF rule state machine (serve legality, let, volley, double hit, own-side, double bounce, 11 pts win-by-2, serve every 2 pts / every point from 10-10, best of N).
+  - `stroke.ts` predicts the ball with the *same* engine, picks the contact moment, and solves paddle speed/tilt/brush for a landing target by simulating the real contact. Humans and the AI share this pipeline, so skill comes from positioning, timing and execution error, not from different physics.
+  - `ai.ts` four profiles (easy/medium/hard/expert: reaction delay, perception noise, speed limits, execution error, shot power) × three personalities (defensive/balanced/aggressive).
+  - `sim.ts` match flow: serve (toss → timed hit), rally, point pause, game break, match over.
+- `render/` Three.js scene, 2 cameras (behind-player with damping and portrait FOV widening; overhead perspective with orientation-aware up vector), quality presets, opponent mannequin with 2-bone IK.
+- `input.ts` mouse, keyboard, multi-touch with per-pointer player ownership.
+- `audio.ts` procedural paddle/table/net/floor voices through `sdk.audio.playVoice` (velocity-scaled gain and pitch).
+- `index.tsx` / `app.ts` React shell + imperative game controller (RAF loop, HUD state, lifecycle, cleanup).
+
+Platform additions made for this game (all additive): `GameManifest.options` + `GameProps.settings` (setup-screen choices), `sdk.audio.playVoice`, touch/scroll lock on the game viewport, iOS "immersive" fullscreen fallback.
+
+## Quality presets
+| | pixel ratio | shadow map | table maps | trail |
+|---|---|---|---|---|
+| Low | 1 | blob shadow only | 576×1024 | off |
+| Medium | ≤1.5 | 1024 | full | on |
+| High | ≤2 | 2048 | full | on |
+| Auto | starts High (desktop) / Medium (touch), steps down after ~3 s of >24 ms frames, never flaps back up | | | |
+
+Download: ≈2.8 MB assets (Low ≈1.45 MB) + a 630 KB lazy JS chunk (Three.js), loaded only when the game opens.
+
+## Verified here
+- `npm run check`: typecheck, no-storage scan, 32 unit tests (physics: ITTF 30.5→23 cm bounce, no tunnelling at 30 m/s, Magnus direction, spin-dependent bounce, paddle/net; rules: serve/let/faults/rotation/deuce/best-of; AI: deterministic seeded matches and strength ordering).
+- `node scripts/e2e-pingpong.cjs` (needs `npm run build && npx vite preview --port 4173`): AI mode with real pointer handlers, pause/resume freezing game time, exit disposing the canvas, two simultaneous touches in local mode, zero page errors.
+- axe-core on mode menu / setup / match, light and dark: 0 violations. Lighthouse (game detail + play routes, mobile and desktop): 98–100 performance, 100 accessibility / best practices / SEO.
+- Cost: engine ≈0.6 µs/step (0.15 ms per simulated second); a stroke solve ≈10 ms once per swing; ball prediction 0.24 ms.
+
+## NOT verified (honest limits)
+- Real FPS on real GPUs/phones: the sandbox only has software WebGL (SwiftShader). Quality "Auto" is a frame-time governor, but its thresholds are untuned on hardware.
+- Real touch feel, haptics and sound quality on physical devices (sound is synthesized and was only checked for scheduling/levels, not by ear).
+- The stroke solver can spike one frame (~10 ms desktop; several times that on a weak phone) at the moment of a swing.
+- Rally lengths between equal AIs are short (many points end with an un-returned ball); balance tuning needs human playtesting.

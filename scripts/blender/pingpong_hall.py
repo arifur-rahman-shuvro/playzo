@@ -42,11 +42,11 @@ def box_mesh(name, cx, cy, cz, sx, sy, sz, m):
     o.name = name; o.scale = (sx, sy, sz); bpy.ops.object.transform_apply(scale=True); o.data.materials.append(m); return o
 
 
-floor_m = mat("floor", (0.055, 0.12, 0.17), 0.35)
-wall_m = mat("wall", (0.07, 0.075, 0.09), 0.9)
+floor_m = mat("floor", (0.07, 0.15, 0.22), 0.3)
+wall_m = mat("wall", (0.20, 0.22, 0.27), 0.9)
 ceil_m = mat("ceil", (0.05, 0.05, 0.06), 0.9)
 board_m = mat("board", (0.04, 0.10, 0.45), 0.5)
-board2_m = mat("board2", (0.55, 0.55, 0.60), 0.5)
+board2_m = mat("board2", (0.04, 0.10, 0.45), 0.5)
 light_m = mat("lamp", (1, 1, 1), 0.5, emit=(1, 0.96, 0.9), strength=18.0)
 
 # shell: floor, ceiling, 4 walls (inward-facing quads)
@@ -74,11 +74,11 @@ for r, x in enumerate((-3, 0, 3)):
 for x in (-3, 0, 3):
     for y in (-5.5, 0, 5.5):
         ld = bpy.data.lights.new(f"a{x}{y}", "AREA"); ld.shape = "RECTANGLE"; ld.size = 0.5; ld.size_y = 3.2
-        ld.energy = 110; ld.color = (1.0, 0.96, 0.9)
+        ld.energy = 170; ld.color = (1.0, 0.96, 0.9)
         lo = bpy.data.objects.new(f"area{x}{y}", ld); lo.location = (x, y, HZ - 0.1); bpy.context.collection.objects.link(lo)
 # soft cool fill
 sc.world = bpy.data.worlds.new("w"); sc.world.use_nodes = True
-sc.world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.02, 0.03, 0.05, 1)
+sc.world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.05, 0.065, 0.1, 1)
 
 # table proxy (bake-only shadow caster)
 tbl = []

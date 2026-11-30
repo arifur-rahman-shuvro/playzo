@@ -143,3 +143,29 @@ test('rules: serve rotation every 2 pts, alternate at deuce, win by 2, best of 3
   assert.equal(g.firstServer, 1);
   assert.deepEqual(g.score, [0, 0]);
 });
+
+// ---------------- AI + match flow (headless, deterministic seeds) ----------------
+import { playGame } from '../scripts/ai-sim';
+
+test('AI match: a full game finishes with a valid ITTF score and is deterministic', () => {
+  const a = playGame('hard', 'medium', 5);
+  const b = playGame('hard', 'medium', 5);
+  assert.deepEqual(a.score, b.score, 'same seed, same result');
+  const [s0, s1] = a.score as [number, number];
+  assert.ok(Math.max(s0, s1) >= 11 && Math.abs(s0 - s1) >= 2, `invalid final score ${s0}-${s1}`);
+  assert.ok(a.winner === (s0 > s1 ? 0 : 1));
+});
+
+test('AI difficulty ordering: stronger levels beat weaker ones', () => {
+  const wins = (strong: 'expert' | 'hard' | 'medium', weak: 'hard' | 'medium' | 'easy') => {
+    let w = 0;
+    for (let i = 1; i <= 4; i++) {
+      const r = playGame(strong, weak, i * 7);
+      if (r.winner === 0) w++;
+    }
+    return w;
+  };
+  assert.ok(wins('expert', 'easy') >= 3, 'expert should beat easy');
+  assert.ok(wins('hard', 'medium') >= 3, 'hard should beat medium');
+  assert.ok(wins('medium', 'easy') >= 3, 'medium should beat easy');
+});

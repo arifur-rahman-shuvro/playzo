@@ -40,8 +40,8 @@ W, L = 1152, 2048
 ppm = W / 1.525  # pixels per metre (same on both axes: 2048/2.74 = 747 ~ 1152/1.525 = 755)
 base = srgb("#0f3f73")  # matte tournament blue
 col = np.tile(base, (L, W, 1))
-col += blur_noise(L, W, 18, 0.012)[..., None]  # broad mottling
-col += blur_noise(L, W, 1.2, 0.010)[..., None]  # fine grain
+col += blur_noise(L, W, 18, 0.004)[..., None]  # broad mottling (very subtle)
+col += blur_noise(L, W, 1.2, 0.006)[..., None]  # fine grain
 # soft top-light sheen (very subtle), stronger toward centre
 yy, xx = np.mgrid[0:L, 0:W].astype(np.float32)
 col *= (0.96 + 0.06 * np.exp(-(((xx / W - 0.5) / 0.6) ** 2 + ((yy / L - 0.5) / 0.7) ** 2)))[..., None]
@@ -69,6 +69,8 @@ hgt = blur_noise(L, W, 1.0, 1.0) * 0.5 + blur_noise(L, W, 3.0, 1.0) * 0.5
 gx = np.gradient(hgt, axis=1) * 0.6
 gy = np.gradient(hgt, axis=0) * 0.6
 nz = np.ones_like(gx)
+ln = np.sqrt(gx**2 + gy**2 + nz**2)
+gx *= 0.5; gy *= 0.5
 ln = np.sqrt(gx**2 + gy**2 + nz**2)
 normal = np.stack([-gx / ln, -gy / ln, nz / ln], -1) * 0.5 + 0.5
 save(normal, "table-top-normal", (None, 2))
