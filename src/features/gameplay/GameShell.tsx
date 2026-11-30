@@ -18,6 +18,7 @@ export function GameShell({ game }: { game: GameManifest }) {
   const [state, dispatch] = useReducer(sessionReducer, initialSession);
   const [muted, setMuted] = useState(false);
   const [sdk, setSdk] = useState<ShellSDK | null>(null);
+  const [sdkMatch, setSdkMatch] = useState(-1);
   const viewportRef = useRef<HTMLElement>(null);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
@@ -38,6 +39,7 @@ export function GameShell({ game }: { game: GameManifest }) {
     if (!inMatch) return;
     const s = createGameSDK(mutedRef.current, volumeRef.current);
     setSdk(s);
+    setSdkMatch(state.matchId);
     return () => {
       s.dispose();
       setSdk(null);
@@ -153,7 +155,9 @@ export function GameShell({ game }: { game: GameManifest }) {
   const status = { loading: 'Loading', ready: 'Ready', playing: 'Playing', paused: 'Paused', gameOver: 'Game over', menu: '', setup: '' }[state.phase];
 
   const gameProps: GameProps | null =
-    sdk && state.mode
+    // the SDK must belong to THIS match: after a rematch the previous (already disposed) SDK is still in state for one render,
+    // and a game mounted with it would be torn down immediately (black screen)
+    sdk && sdkMatch === state.matchId && state.mode
       ? {
           mode: state.mode,
           players: state.players,

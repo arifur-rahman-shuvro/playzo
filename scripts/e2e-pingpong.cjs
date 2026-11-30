@@ -93,6 +93,25 @@ const sim = (page) => page.evaluate(() => { const s = window.__pingpong.sim; ret
     check('no page errors in local touch mode', errs.length === 0, errs.join(' | '));
     await ctx.close();
   }
+  // ---------- rematch: finish a match, click Rematch, the new match must render and run (regression: black screen)
+  {
+    const ctx = await b.newContext({ viewport: { width: 700, height: 420 } });
+    const p = await ctx.newPage(); const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    await start(p, 'ai', 'easy');
+    await p.evaluate(() => { const a = window.__pingpong; a.sim.rules.games[0] = 2; a.finishMatch(0); });
+    const over = await p.getByRole('button', { name: /rematch/i }).first().waitFor({ timeout: 90000 }).then(() => true).catch(() => false);
+    if (over) {
+      await p.getByRole('button', { name: /rematch/i }).first().click();
+      await p.waitForFunction(() => window.__pingpong && document.querySelectorAll('canvas').length === 1, null, { timeout: 120000 }).catch(() => {});
+      await p.getByRole('button', { name: /^start/i }).first().click().catch(() => {});
+      await p.waitForTimeout(4500);
+      const st = await p.evaluate(() => ({ canvas: document.querySelectorAll('canvas').length, t: window.__pingpong ? window.__pingpong.sim.time : -1 }));
+      check('rematch renders a new match (no black screen)', st.canvas === 1 && st.t > 0.5, JSON.stringify(st));
+    } else check('rematch renders a new match (no black screen)', false, 'could not reach game over');
+    check('no page errors across rematch', errs.length === 0, errs.join('|'));
+    await ctx.close();
+  }
   await b.close();
   const failed = results.filter((x) => !x).length;
   console.log(`\n${results.length - failed}/${results.length} checks passed`);
