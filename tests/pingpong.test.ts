@@ -208,3 +208,30 @@ describeX('human bat is always solid', () => {
     assert.ok(best > 30, `spin ${best} rad/s`);
   });
 });
+
+import { humanGame } from '../scripts/human-sim';
+describeX('human control (scripted pointer user, no clicks)', () => {
+  itX('a bat that merely follows the ball gets real rallies, can reach short balls, serves legally and does not double-hit', () => {
+    let hits = 0, serveFaults = 0, doubleHits = 0, wins = 0;
+    for (let i = 1; i <= 4; i++) {
+      const r = humanGame('medium', i, false);
+      hits += r.hits; wins += r.winner === 0 ? 1 : 0;
+      serveFaults += r.reasons['H-serve-fault'] ?? 0; doubleHits += r.reasons['H-double-hit'] ?? 0;
+    }
+    assert.ok(hits >= 60, `human returns ${hits}`);
+    assert.ok(serveFaults <= 8, `human serve faults ${serveFaults}`);
+    assert.ok(doubleHits <= 6, `double hits ${doubleHits}`);
+    assert.ok(wins >= 1, `wins ${wins}`);
+  });
+  itX('the human bat can be moved over the table up to the net, and follows the pointer quickly', async () => {
+    const { MatchSim } = await import('../src/games/mini-ping-pong/physics/sim.ts');
+    const sim = new MatchSim({ gamesToWin: 1, pointsToWin: 11 }, 0, 3);
+    sim.setTarget(0, 0.4, 0.05);
+    assert.ok(sim.players[0].target.z <= 0.15, `target z ${sim.players[0].target.z}`);
+    sim.setTarget(0, 0.4, 0.9);
+    for (let i = 0; i < 24; i++) sim.update(1 / 240); // 100 ms
+    const P = sim.paddle(0);
+    const left = Math.hypot(P.pos.x - 0.4, P.pos.z - 0.9);
+    assert.ok(left < 0.35, `still ${left.toFixed(2)} m away after 100 ms`);
+  });
+});

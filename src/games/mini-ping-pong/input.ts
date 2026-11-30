@@ -81,6 +81,7 @@ export class InputManager {
     const p = owner ?? (this.o.mode === 'local' ? this.zoneOf(g) : 0);
     this.track(p, g);
     this.sim.setTarget(p, g.x, g.z);
+    this.sim.players[p].hint = this.aimFor(p);
   }
   private pointerUp(e: PointerEvent) {
     this.owners.delete(e.pointerId); this.down.delete(e.pointerId);

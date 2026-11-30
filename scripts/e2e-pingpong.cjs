@@ -93,6 +93,28 @@ const sim = (page) => page.evaluate(() => { const s = window.__pingpong.sim; ret
     check('no page errors in local touch mode', errs.length === 0, errs.join(' | '));
     await ctx.close();
   }
+  // ---------- move-only mouse (never clicks except to serve): the bat alone must produce returns
+  {
+    const ctx = await b.newContext({ viewport: { width: 640, height: 400 } });
+    const p = await ctx.newPage();
+    await start(p, 'ai', 'easy');
+    await p.evaluate(() => {
+      const a = window.__pingpong, s = a.sim; const host = document.querySelector('[data-testid=pingpong-root] > div'); const rc = host.getBoundingClientRect();
+      const fire = (type, x, y) => host.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: rc.left + x, clientY: rc.top + y, pointerId: 1, pointerType: 'mouse', button: 0 }));
+      let last = 0;
+      window.__bot2 = setInterval(() => {
+        const bl = s.engine.ball, now = performance.now();
+        if (s.state === 'serve' && s.rules.server === 0) { const m = a.renderer.worldToScreen(0, 0.96, 1.9); fire('pointermove', m.x, m.y); if (now - last > 600) { last = now; fire('pointerdown', m.x, m.y); fire('pointerup', m.x, m.y); } return; }
+        if ((s.state === 'rally' || s.state === 'serve') && s.rules.lastHitter === 1 && (bl.v.z > 0 || bl.p.z > 0.2)) {
+          const tz = Math.min(Math.max(bl.p.z, 0.3), 1.9); const q = a.renderer.worldToScreen(bl.p.x, 0.96, tz); fire('pointermove', q.x, q.y);
+        }
+      }, 25);
+    });
+    await p.waitForTimeout(35000);
+    const s2 = await sim(p);
+    check('bat movement alone returns balls (no clicks)', (s2.stats.hit0 || 0) >= 4, `hits ${s2.stats.hit0 || 0}, points ${s2.score.join('-')}`);
+    await ctx.close();
+  }
   // ---------- rematch: finish a match, click Rematch, the new match must render and run (regression: black screen)
   {
     const ctx = await b.newContext({ viewport: { width: 700, height: 420 } });

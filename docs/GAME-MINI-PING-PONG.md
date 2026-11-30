@@ -55,3 +55,10 @@ Download: ≈2.8 MB assets (Low ≈1.45 MB) + a 630 KB lazy JS chunk (Three.js),
 - Human strokes prefer brushing contacts, giving roughly 800 rpm (drive) to 1400 rpm (push) in the solver probe.
 - The opponent mannequin was removed; only the opponent's bat is drawn.
 - Still not verified: how this feels on a real phone/mouse.
+
+## Update: control rework
+- The bat follows the pointer almost instantly (≈14 m/s, high acceleration) and can be moved over the table right up to the net (z 0.12 m) and 2.8 m behind it. Short balls are reachable.
+- Auto-return: if the bat is within 0.6 m of where the ball will be, the return is timed and angled for you without a click (high ball = drive, low ball = push). Click/Shift/Q still choose drive / push and may reach further.
+- Serve: the bat drifts under the tossed ball and the hit window is forgiving, so a late click no longer drops the ball.
+- After a hit the bat is intangible for 0.22 s (no double hits on the swing back).
+- `scripts/human-sim.ts`: scripted pointer-user vs AI (no clicks) used by the tests. Caveat: this bot tracks the ball far better than a person, so wins against it prove the plumbing, not the balance. Real feel still needs a person on a real device.

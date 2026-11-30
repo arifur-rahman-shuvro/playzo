@@ -1,7 +1,11 @@
 import { BALL_R, PADDLE_RADIUS, STEP, TOP } from './constants';
 import { Engine, v3, type PhysEvent, type V3 } from './engine';
 import { DEFAULT_CONFIG, RuleEngine, type FaultReason, type MatchConfig } from './rules';
-import { clamp, findContact, findServeContact, paddleFrame, predict, solveStroke, type Aim, type StrokeType } from './stroke';
+import { clamp, findContact, findServeContact, paddleFrame, predict, solveStroke, type Aim, type Envelope, type StrokeType } from './stroke';
+
+/** Humans can reach over the table for short balls and well behind the end line. */
+export const HUMAN_REACH: Envelope = { zMin: 0.12, zMax: 2.7, xMax: 1.6, yMin: TOP - 0.12, yMax: TOP + 0.6 };
+const AUTO_R = 0.6; // bat within this distance (m) of the contact point: the return is made without a click
 
 export function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -49,6 +53,10 @@ export interface PlayerCtl {
   restN: V3;
   /** Face used for rendering/animation (updated each step). */
   swingPhase: number;
+  /** Latest aim derived from the pointer (set by the input layer). */
+  hint: Aim | null;
+  /** After hitting the ball a human's bat is intangible for a moment so it can't hit it twice while swinging back. */
+  lockUntil: number;
   brain: { think: (sim: MatchSim, me: PlayerCtl, dt: number) => void } | null;
 }
 
@@ -84,7 +92,7 @@ export class MatchSim {
     this.rng = mulberry32(seed);
     this.rules = new RuleEngine(firstServer, config);
     const mk = (i: 0 | 1): PlayerCtl => ({
-      index: i, target: v3(0, REST_Y, i === 0 ? STAND_Z : -STAND_Z), vmax: 6, vStroke: 8.5, stroke: null, armed: null,
+      index: i, target: v3(0, REST_Y, i === 0 ? STAND_Z : -STAND_Z), vmax: 14, vStroke: 11, stroke: null, armed: null, hint: null, lockUntil: 0,
       restN: v3(0, 0.25, i === 0 ? -1 : 1), swingPhase: 0, brain: null,
     });
     this.players = [mk(0), mk(1)];
@@ -116,8 +124,9 @@ export class MatchSim {
   setTarget(i: 0 | 1, x: number, z: number) {
     const sgn = i === 0 ? 1 : -1;
     const c = this.players[i];
-    c.target.x = clamp(x, -1.35, 1.35);
-    const zz = clamp(sgn * z, 0.95, 2.55) * sgn;
+    const human = !c.brain;
+    c.target.x = clamp(x, human ? -1.6 : -1.35, human ? 1.6 : 1.35);
+    const zz = clamp(sgn * z, human ? 0.12 : 0.95, human ? 2.8 : 2.55) * sgn;
     c.target.z = zz;
   }
 
@@ -137,7 +146,7 @@ export class MatchSim {
     if (!c.brain && type !== 'serve') {
       // human clicked with no ball to hit: swing now so the click always feels like a swing
       const tr = predict(this.engine.ball, 1.6);
-      const kc = findContact(tr, i, Math.ceil(0.09 / STEP));
+      const kc = findContact(tr, i, Math.ceil(0.09 / STEP), HUMAN_REACH);
       const ok = kc >= 0 && kc * STEP <= 1.3 && (this.state === 'rally' || this.state === 'serve');
       if (!ok) { c.armed = null; this.events.push({ type: 'whiff', player: i }); this.startWhiff(c); return; }
       window = Math.max(window, kc * STEP + 0.3);
@@ -166,7 +175,7 @@ export class MatchSim {
     }
     if (this.commitAcc >= 1 / 60) {
       this.commitAcc = 0;
-      for (const c of this.players) if (c.armed) this.tryCommit(c);
+      for (const c of this.players) { if (!c.armed) this.autoReturn(c); if (c.armed) this.tryCommit(c); }
       this.autoServeHit();
     }
     for (const c of this.players) this.updatePaddle(c);
@@ -208,6 +217,7 @@ export class MatchSim {
       const c = this.players[ev.player];
       const st = c.stroke?.type ?? 'drive';
       if (c.stroke) c.stroke.contactDone = true;
+      if (!c.brain) c.lockUntil = this.time + 0.22;
       this.events.push({ type: 'hit', player: ev.player, speed: ev.speed, offCentre: ev.offCentre, stroke: st });
       this.rallyHits++;
       this.longestRally = Math.max(this.longestRally, this.rallyHits);
@@ -251,12 +261,32 @@ export class MatchSim {
     }
   }
 
+  /** A human whose bat is close to where the ball will be gets the return made for them (timing + face angle) — no click needed. */
+  private autoReturn(c: PlayerCtl) {
+    if (c.brain || (c.stroke && !c.stroke.contactDone)) return;
+    const recv = this.state === 'serve' && this.tossed && this.rules.server !== c.index && this.rules.stage !== 'toss';
+    if (this.state !== 'rally' && !recv) return;
+    if (this.rules.lastHitter === c.index) return;
+    const sgn = c.index === 0 ? 1 : -1;
+    const b = this.engine.ball;
+    if (!(b.v.z * sgn > 0 || b.p.z * sgn > 0.05)) return;
+    const tr = predict(b, 1.2);
+    const kc = findContact(tr, c.index, Math.ceil(0.09 / STEP), HUMAN_REACH);
+    if (kc < 0 || kc * STEP > 0.3) return;
+    const P = this.engine.paddles[c.index];
+    const cp = tr.p[kc];
+    const dist = Math.hypot(cp.x - P.pos.x, cp.z - P.pos.z);
+    if (dist > AUTO_R) return;
+    const aim = c.hint ?? { x: 0, z: -sgn * 1.0 };
+    c.armed = { type: cp.y > TOP + 0.22 ? 'drive' : 'push', aim: { ...aim, spinBias: true }, err: 0.3 + dist * 0.5, armedAt: this.time, expires: this.time + 0.5 };
+  }
+
   /** Server that has tossed but not committed a hit: hit automatically (lower quality) so a serve is never impossible. */
   private autoServeHit() {
     if (this.state !== 'serve' || !this.tossed || this.rules.stage !== 'toss') return;
     const sv = this.rules.server;
     const c = this.players[sv];
-    if (c.stroke || c.armed) return;
+    if (c.stroke || (c.armed && this.time <= c.armed.expires)) return;
     const b = this.engine.ball;
     if (b.v.y < 0 && b.p.y < TOP + 0.34) {
       this.requestSwing(sv, 'serve', { x: (this.rng() - 0.5) * 0.7, z: (sv === 0 ? -1 : 1) * 0.95 }, 0.55, 0.4);
@@ -275,8 +305,8 @@ export class MatchSim {
       // receiver may arm during the serve; only the receiver, and only after the ball passed the net
     }
     const tr = predict(b, serve ? 1.4 : 1.6);
-    const kMin = Math.ceil(0.09 / STEP);
-    const kc = serve ? findServeContact(tr, kMin) : findContact(tr, c.index, kMin);
+    const kMin = Math.ceil((serve ? 0.025 : 0.09) / STEP);
+    const kc = serve ? findServeContact(tr, kMin, 0.3, 0.05) : findContact(tr, c.index, kMin, c.brain ? undefined : HUMAN_REACH);
     if (kc < 0) return;
     const lead = kc * STEP;
     if (lead > 0.34) return; // wait until it is close
@@ -320,7 +350,7 @@ export class MatchSim {
     const P = this.engine.paddles[c.index];
     const st = c.stroke;
     // a human's bat is always a solid object (no ball ever passes through it); the AI's bat is only live while it swings
-    P.active = !c.brain || (st !== null && !(st.contactDone && this.time - st.t0 > st.D + 0.05));
+    P.active = (!c.brain && this.time >= c.lockUntil) || (c.brain !== null && st !== null && !(st.contactDone && this.time - st.t0 > st.D + 0.05));
     if (st) {
       const t = this.time - st.t0;
       if (t <= st.D) {
@@ -362,12 +392,16 @@ export class MatchSim {
       const zz = b.p.z * sgn;
       const incoming = b.v.z * sgn > 0.3 || (zz > 0.2 && zz < 2.9 && this.state === 'rally');
       c.target.y = incoming && zz > 0.2 && zz < 2.9 ? clamp(b.p.y, TOP + 0.08, TOP + 0.5) : REST_Y;
+      if (this.state === 'serve' && this.tossed && this.rules.server === c.index && this.rules.stage === 'toss') {
+        // serving: the bat drifts under the tossed ball so the hit is always reachable
+        c.target.x = clamp(b.p.x, -0.6, 0.6); c.target.z = b.p.z + sgn * 0.28; c.target.y = clamp(b.p.y, TOP + 0.12, TOP + 0.45);
+      }
     }
-    const kp = c.brain ? 9 : 14;
+    const kp = c.brain ? 9 : 32;
     let wx = (c.target.x - P.pos.x) * kp, wy = (c.target.y - P.pos.y) * kp, wz = (c.target.z - P.pos.z) * kp;
     const sp = Math.hypot(wx, wy, wz);
     if (sp > c.vmax) { const k = c.vmax / sp; wx *= k; wy *= k; wz *= k; }
-    const a = 40 * STEP;
+    const a = (c.brain ? 40 : 200) * STEP;
     const ax = wx - P.vel.x, ay = wy - P.vel.y, az = wz - P.vel.z;
     const al = Math.hypot(ax, ay, az);
     const k = al > a ? a / al : 1;
