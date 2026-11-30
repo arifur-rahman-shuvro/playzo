@@ -159,15 +159,15 @@ test('AI match: a full game finishes with a valid ITTF score and is deterministi
 test('AI difficulty ordering: stronger levels beat weaker ones', () => {
   const wins = (strong: 'expert' | 'hard' | 'medium', weak: 'hard' | 'medium' | 'easy') => {
     let w = 0;
-    for (let i = 1; i <= 4; i++) {
+    for (let i = 1; i <= 8; i++) {
       const r = playGame(strong, weak, i * 7);
       if (r.winner === 0) w++;
     }
     return w;
   };
-  assert.ok(wins('expert', 'easy') >= 3, 'expert should beat easy');
-  assert.ok(wins('hard', 'medium') >= 3, 'hard should beat medium');
-  assert.ok(wins('medium', 'easy') >= 3, 'medium should beat easy');
+  assert.ok(wins('expert', 'easy') >= 6, 'expert should beat easy');
+  assert.ok(wins('hard', 'medium') >= 5, 'hard should beat medium');
+  assert.ok(wins('medium', 'easy') >= 5, 'medium should beat easy');
 });
 
 import { describe as describeX, it as itX } from 'node:test';
@@ -198,8 +198,8 @@ describeX('human bat is always solid', () => {
     let best = 0;
     for (const type of ['drive', 'push'] as const) {
       const sim = new MatchSim({ gamesToWin: 1, pointsToWin: 11 }, 1, 5);
-      sim.tossed = true;
-      sim.engine.ball = { p: { x: 0.1, y: 0.95, z: -0.6 }, v: { x: 0, y: 1.2, z: 3.2 }, w: { x: 0, y: 0, z: 0 } };
+      sim.state = 'rally'; sim.rules.phase = 'rally'; sim.rules.lastHitter = 1; sim.rules.bouncedOpp = false;
+      sim.engine.ball = { p: { x: 0.1, y: 0.95, z: 0.3 }, v: { x: 0, y: 0.5, z: 3.2 }, w: { x: 0, y: 0, z: 0 } };
       sim.requestSwing(0, type, { x: 0, z: -1.9 }, 0.2, 1.5);
       for (let i = 0; i < 600; i++) { sim.update(1 / 240); if (sim.stats.hit0) break; }
       const w = sim.engine.ball.w;
@@ -233,5 +233,19 @@ describeX('human control (scripted pointer user, no clicks)', () => {
     const P = sim.paddle(0);
     const left = Math.hypot(P.pos.x - 0.4, P.pos.z - 0.9);
     assert.ok(left < 0.35, `still ${left.toFixed(2)} m away after 100 ms`);
+  });
+});
+
+describeX('legal-touch rule for the bat', () => {
+  itX('a bat parked in the path never causes a volley: the ball passes until it has bounced on that side, then the bat is solid', async () => {
+    const { MatchSim } = await import('../src/games/mini-ping-pong/physics/sim.ts');
+    const sim = new MatchSim({ gamesToWin: 1, pointsToWin: 11 }, 1, 9);
+    sim.state = 'rally'; sim.rules.phase = 'rally'; sim.rules.lastHitter = 1; sim.rules.bouncedOpp = false;
+    const P = sim.engine.paddles[0]; P.pos = { x: 0, y: 0.95, z: 0.5 }; sim.players[0].target = { x: 0, y: 0.95, z: 0.5 };
+    sim.engine.ball = { p: { x: 0, y: 1.0, z: -0.3 }, v: { x: 0, y: 0, z: 4 }, w: { x: 0, y: 0, z: 0 } };
+    for (let i = 0; i < 40; i++) sim.update(1 / 240);
+    assert.equal(sim.canTouch(0), false);
+    assert.ok(!sim.stats.hit0, 'bat touched the ball before it bounced');
+    assert.notEqual(sim.rules.score[1], 1, 'volley point was awarded');
   });
 });

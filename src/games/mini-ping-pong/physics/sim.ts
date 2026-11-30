@@ -113,7 +113,7 @@ export class MatchSim {
       c.stroke = null; c.armed = null;
       c.target = v3(0, REST_Y, sgn * STAND_Z);
       const P = this.engine.paddles[c.index];
-      P.active = true; P.pos = v3(0, REST_Y, sgn * STAND_Z); P.vel = v3(); P.n = v3(0, 0.25, -sgn); P.radius = PADDLE_RADIUS;
+      P.oneSided = true; P.active = true; P.pos = v3(0, REST_Y, sgn * STAND_Z); P.vel = v3(); P.n = v3(0, 0.25, -sgn); P.radius = PADDLE_RADIUS;
     }
     const s = this.rules.server;
     this.engine.ball = { p: v3(0, TOP + 0.16, (s === 0 ? 1 : -1) * HOLD_Z), v: v3(), w: v3() };
@@ -146,7 +146,7 @@ export class MatchSim {
     if (!c.brain && type !== 'serve') {
       // human clicked with no ball to hit: swing now so the click always feels like a swing
       const tr = predict(this.engine.ball, 1.6);
-      const kc = findContact(tr, i, Math.ceil(0.09 / STEP), HUMAN_REACH);
+      const kc = findContact(tr, i, Math.ceil(0.09 / STEP), HUMAN_REACH, this.alreadyBounced(i));
       const ok = kc >= 0 && kc * STEP <= 1.3 && (this.state === 'rally' || this.state === 'serve');
       if (!ok) { c.armed = null; this.events.push({ type: 'whiff', player: i }); this.startWhiff(c); return; }
       window = Math.max(window, kc * STEP + 0.3);
@@ -217,7 +217,7 @@ export class MatchSim {
       const c = this.players[ev.player];
       const st = c.stroke?.type ?? 'drive';
       if (c.stroke) c.stroke.contactDone = true;
-      if (!c.brain) c.lockUntil = this.time + 0.22;
+      c.lockUntil = this.time + 0.22;
       this.events.push({ type: 'hit', player: ev.player, speed: ev.speed, offCentre: ev.offCentre, stroke: st });
       this.rallyHits++;
       this.longestRally = Math.max(this.longestRally, this.rallyHits);
@@ -271,7 +271,7 @@ export class MatchSim {
     const b = this.engine.ball;
     if (!(b.v.z * sgn > 0 || b.p.z * sgn > 0.05)) return;
     const tr = predict(b, 1.2);
-    const kc = findContact(tr, c.index, Math.ceil(0.09 / STEP), HUMAN_REACH);
+    const kc = findContact(tr, c.index, Math.ceil(0.09 / STEP), HUMAN_REACH, this.alreadyBounced(c.index));
     if (kc < 0 || kc * STEP > 0.3) return;
     const P = this.engine.paddles[c.index];
     const cp = tr.p[kc];
@@ -306,7 +306,7 @@ export class MatchSim {
     }
     const tr = predict(b, serve ? 1.4 : 1.6);
     const kMin = Math.ceil((serve ? 0.025 : 0.09) / STEP);
-    const kc = serve ? findServeContact(tr, kMin, 0.3, 0.05) : findContact(tr, c.index, kMin, c.brain ? undefined : HUMAN_REACH);
+    const kc = serve ? findServeContact(tr, kMin, 0.3, 0.05) : findContact(tr, c.index, kMin, c.brain ? undefined : HUMAN_REACH, this.alreadyBounced(c.index));
     if (kc < 0) return;
     const lead = kc * STEP;
     if (lead > 0.34) return; // wait until it is close
@@ -321,7 +321,7 @@ export class MatchSim {
     if (lead < 0.14) err += 0.25;
     const g = () => gauss(this.rng);
     const cand = {
-      s: Math.max(1.2, sol.s * (1 + g() * 0.05 * err * 3)),
+      s: Math.max(1.2, sol.s * (1 + g() * 0.022 * err * 3)),
       phi: sol.phi + g() * 0.03 * err * 2,
       beta: sol.beta,
       psi: sol.psi + g() * 0.035 * err * 2,
@@ -346,11 +346,26 @@ export class MatchSim {
     c.stroke = { t0: this.time, D: 0.16, p0: { ...P.pos }, v0: { ...P.vel }, pc, vp: f.vp, n0: { ...P.n }, n1: f.n, type: 'drive', contactDone: true };
   }
 
+  /** The ball has already bounced on player i's side (it is now only waiting to be hit). */
+  alreadyBounced(i: 0 | 1): boolean {
+    return this.state === 'rally' && this.rules.phase === 'rally' && this.rules.lastHitter !== i && this.rules.bouncedOpp;
+  }
+
+  /** Would a racket touch by player i be legal right now? */
+  canTouch(i: 0 | 1): boolean {
+    const r = this.rules;
+    if (this.state === 'serve') return r.server === i && this.tossed && r.stage === 'toss';
+    if (this.state === 'rally') return r.phase === 'rally' && r.lastHitter !== i && r.bouncedOpp;
+    return false;
+  }
+
   private updatePaddle(c: PlayerCtl) {
     const P = this.engine.paddles[c.index];
     const st = c.stroke;
     // a human's bat is always a solid object (no ball ever passes through it); the AI's bat is only live while it swings
-    P.active = (!c.brain && this.time >= c.lockUntil) || (c.brain !== null && st !== null && !(st.contactDone && this.time - st.t0 > st.D + 0.05));
+    // A bat is a solid object whenever a hit by it would be LEGAL (so a ball can never pass through it then);
+    // when a touch would be a fault (before the ball bounced on its side, just after its own hit) it is a ghost, never a trap.
+    P.active = this.canTouch(c.index) && this.time >= c.lockUntil;
     if (st) {
       const t = this.time - st.t0;
       if (t <= st.D) {
@@ -397,10 +412,16 @@ export class MatchSim {
         c.target.x = clamp(b.p.x, -0.6, 0.6); c.target.z = b.p.z + sgn * 0.28; c.target.y = clamp(b.p.y, TOP + 0.12, TOP + 0.45);
       }
     }
+    let vmaxEff = c.vmax;
+    if (!c.brain && this.canTouch(c.index)) {
+      // slow down when the bat is on the ball so a flick can't smash it out (the assisted return does the hitting)
+      const bb = this.engine.ball.p; const dd = Math.hypot(bb.x - P.pos.x, bb.y - P.pos.y, bb.z - P.pos.z);
+      if (dd < 0.5) vmaxEff = 3.2;
+    }
     const kp = c.brain ? 9 : 32;
     let wx = (c.target.x - P.pos.x) * kp, wy = (c.target.y - P.pos.y) * kp, wz = (c.target.z - P.pos.z) * kp;
     const sp = Math.hypot(wx, wy, wz);
-    if (sp > c.vmax) { const k = c.vmax / sp; wx *= k; wy *= k; wz *= k; }
+    if (sp > vmaxEff) { const k = vmaxEff / sp; wx *= k; wy *= k; wz *= k; }
     const a = (c.brain ? 40 : 200) * STEP;
     const ax = wx - P.vel.x, ay = wy - P.vel.y, az = wz - P.vel.z;
     const al = Math.hypot(ax, ay, az);

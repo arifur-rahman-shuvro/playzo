@@ -46,17 +46,22 @@ export class InputManager {
   }
 
   private rect() { return this.host.getBoundingClientRect(); }
-  private ground(e: PointerEvent): THREE.Vector3 | null {
+  /** Where the pointer points to, at the height the bat should be at (the ball's height while it is incoming), so putting the cursor on the ball puts the bat on the ball. */
+  private ground(e: PointerEvent, owner: 0 | 1 = 0): THREE.Vector3 | null {
     const rc = this.rect();
-    return this.r.screenToPlane(e.clientX - rc.left, e.clientY - rc.top, REST_Y);
+    const sx = e.clientX - rc.left, sy = e.clientY - rc.top;
+    this.screen.set(e.pointerId, { x: sx, y: sy });
+    return this.r.screenToPlane(sx, sy, this.sim.players[owner].target.y || REST_Y);
   }
+  private screen = new Map<number, { x: number; y: number }>();
   private zoneOf(p: THREE.Vector3): 0 | 1 { return p.z >= 0 ? 0 : 1; }
 
   private pointerDown(e: PointerEvent) {
     if (!this.enabled) return;
     e.preventDefault();
     try { this.host.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    const g = this.ground(e); if (!g) return;
+    const g0 = this.ground(e); if (!g0) return;
+    let g = g0;
     this.o.onActivity?.();
     let owner: 0 | 1 = 0;
     let push = e.button === 2 || e.shiftKey;
@@ -68,6 +73,7 @@ export class InputManager {
     else if (this.owners.size > 0 && e.pointerType === 'touch') { push = true; owner = 0; } // second finger = push
     if (!this.owners.has(e.pointerId) && !(push && e.pointerType === 'touch' && this.owners.size > 0 && [...this.owners.values()].includes(owner))) this.owners.set(e.pointerId, owner);
     owner = this.owners.get(e.pointerId) ?? owner;
+    g = this.ground(e, owner) ?? g0;
     this.down.set(e.pointerId, performance.now());
     this.track(owner, g);
     this.sim.setTarget(owner, g.x, g.z);
@@ -77,14 +83,15 @@ export class InputManager {
     if (!this.enabled) return;
     const owner = this.owners.get(e.pointerId);
     if (owner === undefined && !(e.pointerType === 'mouse')) return;
-    const g = this.ground(e); if (!g) return;
-    const p = owner ?? (this.o.mode === 'local' ? this.zoneOf(g) : 0);
+    const g0 = this.ground(e); if (!g0) return;
+    const p = owner ?? (this.o.mode === 'local' ? this.zoneOf(g0) : 0);
+    const g = this.ground(e, p) ?? g0;
     this.track(p, g);
     this.sim.setTarget(p, g.x, g.z);
     this.sim.players[p].hint = this.aimFor(p);
   }
   private pointerUp(e: PointerEvent) {
-    this.owners.delete(e.pointerId); this.down.delete(e.pointerId);
+    this.owners.delete(e.pointerId); this.down.delete(e.pointerId); this.screen.delete(e.pointerId);
     try { this.host.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
   }
 
@@ -109,7 +116,7 @@ export class InputManager {
     const dir = p === 0 ? -1 : 1;
     const fwd = Math.max(0, vz * dir);
     const power = clamp(0.5 + fwd * 0.1, 0.3, 1);
-    return { x, z: dir * (0.5 + 0.55 * power), maxSpeed: 5.5 + 4.5 * power };
+    return { x, z: dir * (0.7 + 0.55 * power), maxSpeed: 7 + 6 * power };
   }
 
   private swing(p: 0 | 1, type: StrokeType, keyX = 0) {
@@ -119,7 +126,7 @@ export class InputManager {
     if (sim.state === 'serve' && sim.rules.server === p) {
       if (!sim.tossed) { sim.toss(p); return; }
       const d = p === 0 ? -1 : 1;
-      sim.requestSwing(p, 'serve', { x: aim.x * 0.8, z: d * (0.5 + 0.3 * (aim.maxSpeed - 5.5) / 4.5), maxSpeed: 6 }, this.o.humanErr, 1.0);
+      sim.requestSwing(p, 'serve', { x: aim.x * 0.8, z: d * (0.5 + 0.3 * (aim.maxSpeed - 7) / 6), maxSpeed: 6 }, this.o.humanErr, 1.0);
       this.o.onSwing?.(p, 'serve');
       return;
     }
@@ -163,7 +170,15 @@ export class InputManager {
 
   /** Call every frame: keyboard movement. */
   update(dt: number) {
-    if (!this.enabled || this.keys.size === 0) return;
+    if (!this.enabled) return;
+    // the camera and the ball height move: keep the bat under the (stationary) cursor
+    for (const [id, sc] of this.screen) {
+      const owner = this.owners.get(id) ?? (this.o.mode === 'local' ? undefined : 0);
+      if (owner === undefined) continue;
+      const g = this.r.screenToPlane(sc.x, sc.y, this.sim.players[owner].target.y || REST_Y);
+      if (g) this.sim.setTarget(owner, g.x, g.z);
+    }
+    if (this.keys.size === 0) return;
     const { right, up } = this.screenDirs();
     const local = this.o.mode === 'local';
     const move = (p: 0 | 1, l: string[], r2: string[], u: string[], d: string[]) => {

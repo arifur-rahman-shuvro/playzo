@@ -62,3 +62,11 @@ Download: ≈2.8 MB assets (Low ≈1.45 MB) + a 630 KB lazy JS chunk (Three.js),
 - Serve: the bat drifts under the tossed ball and the hit window is forgiving, so a late click no longer drops the ball.
 - After a hit the bat is intangible for 0.22 s (no double hits on the swing back).
 - `scripts/human-sim.ts`: scripted pointer-user vs AI (no clicks) used by the tests. Caveat: this bot tracks the ball far better than a person, so wins against it prove the plumbing, not the balance. Real feel still needs a person on a real device.
+
+## Update: what real play exposed (second control rework)
+Found by tracing real play, not guessing:
+1. The pointer was projected onto a fixed-height plane, so a cursor sitting on the ball put the bat ≈0.85 m in front of it (camera perspective). It now projects onto the ball's height and is re-projected every frame.
+2. The hit search required a *future* table bounce, so once the ball had bounced on your side no return was ever planned. Fixed (`alreadyBounced`).
+3. The bat was solid at all times, so it touched the ball before it bounced (volley fault) or from behind. The bat is now solid only when a touch is legal (`canTouch`), and only its front face hits.
+4. Near the ball the bat slows down (a flick can't smash the ball out); serve and AI speed noise reduced.
+Verified: unit/sim tests, 14 browser checks, and a browser run where the cursor sits on the ball (no clicks) won most points against the easy AI. Not verified: feel with a real hand on a real device.

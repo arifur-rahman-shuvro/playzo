@@ -38,16 +38,17 @@ export interface Envelope { zMin: number; zMax: number; xMax: number; yMin: numb
 export const REACH: Envelope = { zMin: 0.9, zMax: 2.45, xMax: 1.35, yMin: TOP - 0.18, yMax: TOP + 0.5 };
 
 /** First step index (>= kMin) at which a rally ball is hittable by `player` (after it bounced on that player's half). */
-export function findContact(tr: Traj, player: 0 | 1, kMin: number, env: Envelope = REACH): number {
+export function findContact(tr: Traj, player: 0 | 1, kMin: number, env: Envelope = REACH, bounced = false): number {
   // prefer a comfortable contact behind the end line; fall back to over-the-table contact
-  const k = findContactIn(tr, player, kMin, { ...env, zMin: 1.35 });
-  return k >= 0 ? k : findContactIn(tr, player, kMin, env);
+  const k = findContactIn(tr, player, kMin, { ...env, zMin: 1.35 }, bounced);
+  return k >= 0 ? k : findContactIn(tr, player, kMin, env, bounced);
 }
 
-function findContactIn(tr: Traj, player: 0 | 1, kMin: number, env: Envelope): number {
+function findContactIn(tr: Traj, player: 0 | 1, kMin: number, env: Envelope, bounced = false): number {
   const sgn = player === 0 ? 1 : -1;
-  const bounceK = tr.tables.find((t) => t.side === player)?.k ?? -1;
-  if (bounceK < 0) return -1;
+  // `bounced`: the ball has already bounced on this player's side (no future bounce is needed)
+  const bounceK = bounced ? -2 : tr.tables.find((t) => t.side === player)?.k ?? -1;
+  if (bounceK === -1) return -1;
   for (let k = Math.max(kMin, bounceK + 2); k <= tr.n; k++) {
     const p = tr.p[k], v = tr.v[k];
     const z = p.z * sgn;
@@ -144,6 +145,7 @@ function score(o: Outcome, player: 0 | 1, aim: Aim, serve: boolean): number {
   if (o.cord) sc += 0.6;
   sc += Math.hypot(land.x - aim.x, land.z - aim.z);
   // prefer strokes that really brush the ball (topspin / backspin up to ~2500 rpm): spin is part of the game
+  if (aim.spinBias) sc -= Math.min(o.outSpeed / (aim.maxSpeed ?? 8), 1) * 0.3;
   if (o.spin && aim.spinBias) sc -= Math.min(o.spin / 150, 1) * 0.55;
   if (o.clearance < 0.02) sc += (0.02 - o.clearance) * 12 + 0.15;
   return sc;

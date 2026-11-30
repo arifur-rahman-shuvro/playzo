@@ -31,7 +31,7 @@ const sim = (page) => page.evaluate(() => { const s = window.__pingpong.sim; ret
       const r = await p.evaluate(async () => {
         const s = window.__pingpong.sim; let ok = 0;
         for (let k = 0; k < 6; k++) {
-          s.tossed = true; s.state = 'serve';
+          s.tossed = true; s.state = 'serve'; s.rules.server = 0; s.rules.stage = 'toss';
           const P = s.engine.paddles[0]; P.pos.x = -0.3 + k * 0.12; P.pos.y = 0.96; P.pos.z = 1.9;
           s.players[0].target.x = P.pos.x; s.players[0].target.z = 1.9;
           s.engine.ball = { p: { x: P.pos.x, y: 0.97, z: 1.25 }, v: { x: 0, y: 0, z: 5 }, w: { x: 0, y: 0, z: 0 } };
@@ -49,7 +49,7 @@ const sim = (page) => page.evaluate(() => { const s = window.__pingpong.sim; ret
       const fire = (type, x, y) => host.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: rc.left + x, clientY: rc.top + y, pointerId: 1, pointerType: 'mouse', button: 0 }));
       let last = 0;
       window.__bot = setInterval(() => {
-        const b = s.engine.ball, now = performance.now(); const sc = a.renderer.worldToScreen(b.p.x, 0.96, 1.9), mid = a.renderer.worldToScreen(0, 0.96, 1.9);
+        const b = s.engine.ball, now = performance.now(); const sc = a.renderer.worldToScreen(b.p.x, b.p.y, b.p.z), mid = a.renderer.worldToScreen(0, 0.96, 1.9);
         if (s.state === 'serve' && s.rules.server === 0) { fire('pointermove', mid.x, mid.y); if (now - last > 500) { last = now; fire('pointerdown', mid.x, mid.y); fire('pointerup', mid.x, mid.y); } return; }
         if ((s.state === 'rally' || s.state === 'serve') && s.rules.lastHitter === 1) { fire('pointermove', sc.x, sc.y); if (b.p.z > -0.3 && !s.players[0].armed && !s.players[0].stroke && now - last > 300) { last = now; fire('pointerdown', sc.x, sc.y); fire('pointerup', sc.x, sc.y); } }
       }, 40);
@@ -106,7 +106,7 @@ const sim = (page) => page.evaluate(() => { const s = window.__pingpong.sim; ret
         const bl = s.engine.ball, now = performance.now();
         if (s.state === 'serve' && s.rules.server === 0) { const m = a.renderer.worldToScreen(0, 0.96, 1.9); fire('pointermove', m.x, m.y); if (now - last > 600) { last = now; fire('pointerdown', m.x, m.y); fire('pointerup', m.x, m.y); } return; }
         if ((s.state === 'rally' || s.state === 'serve') && s.rules.lastHitter === 1 && (bl.v.z > 0 || bl.p.z > 0.2)) {
-          const tz = Math.min(Math.max(bl.p.z, 0.3), 1.9); const q = a.renderer.worldToScreen(bl.p.x, 0.96, tz); fire('pointermove', q.x, q.y);
+          const q = a.renderer.worldToScreen(bl.p.x, bl.p.y, bl.p.z); fire('pointermove', q.x, q.y); /* cursor exactly on the ball, as a person would */
         }
       }, 25);
     });

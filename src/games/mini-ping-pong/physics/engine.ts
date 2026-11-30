@@ -8,6 +8,8 @@ export const v3 = (x = 0, y = 0, z = 0): V3 => ({ x, y, z });
 
 export interface Ball { p: V3; v: V3; w: V3 }
 export interface PaddleState {
+  /** Only the front face (the side `n` points to) hits the ball; a ball behind the blade passes (and the back of the blade never hits). */
+  oneSided?: boolean;
   /** Centre of the blade at the START of the step. */
   pos: V3;
   /** Linear velocity of the blade (m/s). */
@@ -126,6 +128,7 @@ export class Engine {
         const q1x = P.pos.x + P.vel.x * T1, q1y = P.pos.y + P.vel.y * T1, q1z = P.pos.z + P.vel.z * T1;
         const d0 = (p0x - q0x) * P.n.x + (p0y - q0y) * P.n.y + (p0z - q0z) * P.n.z;
         const d1 = (p1x - q1x) * P.n.x + (p1y - q1y) * P.n.y + (p1z - q1z) * P.n.z;
+        if (P.oneSided && d0 < 0) continue;
         const s = d0 >= 0 ? 1 : -1;
         let t = -1;
         if (s * d0 >= BALL_R && s * d1 < BALL_R) t = (s * d0 - BALL_R) / (s * d0 - s * d1);
