@@ -20,7 +20,7 @@ Everything runs in the browser: no backend, no storage, no network at play time.
   - `stroke.ts` predicts the ball with the *same* engine, picks the contact moment, and solves paddle speed/tilt/brush for a landing target by simulating the real contact. Humans and the AI share this pipeline, so skill comes from positioning, timing and execution error, not from different physics.
   - `ai.ts` four profiles (easy/medium/hard/expert: reaction delay, perception noise, speed limits, execution error, shot power) × three personalities (defensive/balanced/aggressive).
   - `sim.ts` match flow: serve (toss → timed hit), rally, point pause, game break, match over.
-- `render/` Three.js scene, 2 cameras (behind-player with damping and portrait FOV widening; overhead perspective with orientation-aware up vector), quality presets, opponent mannequin with 2-bone IK.
+- `render/` Three.js scene, 2 cameras (behind-player with damping and portrait FOV widening; overhead perspective with orientation-aware up vector), quality presets.
 - `input.ts` mouse, keyboard, multi-touch with per-pointer player ownership.
 - `audio.ts` procedural paddle/table/net/floor voices through `sdk.audio.playVoice` (velocity-scaled gain and pitch).
 - `index.tsx` / `app.ts` React shell + imperative game controller (RAF loop, HUD state, lifecycle, cleanup).
@@ -48,3 +48,10 @@ Download: ≈2.8 MB assets (Low ≈1.45 MB) + a 630 KB lazy JS chunk (Three.js),
 - Real touch feel, haptics and sound quality on physical devices (sound is synthesized and was only checked for scheduling/levels, not by ear).
 - The stroke solver can spike one frame (~10 ms desktop; several times that on a weak phone) at the moment of a swing.
 - Rally lengths between equal AIs are short (many points end with an un-returned ball); balance tuning needs human playtesting.
+
+## Update: solid bat, swing, spin
+- A human's bat is always a solid collider (the ball can no longer pass through it between clicks). Its height follows the incoming ball; the AI's bat is still live only while it swings.
+- Click always swings immediately (an air swing when there is nothing to hit). Swings now have a visible wind-up that does not change the contact itself.
+- Human strokes prefer brushing contacts, giving roughly 800 rpm (drive) to 1400 rpm (push) in the solver probe.
+- The opponent mannequin was removed; only the opponent's bat is drawn.
+- Still not verified: how this feels on a real phone/mouse.

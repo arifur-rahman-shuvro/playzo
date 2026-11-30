@@ -134,6 +134,15 @@ export class MatchSim {
   requestSwing(i: 0 | 1, type: StrokeType, aim: Aim, err: number, window = 0.55) {
     const c = this.players[i];
     if (c.stroke && !c.stroke.contactDone) return;
+    if (!c.brain && type !== 'serve') {
+      // human clicked with no ball to hit: swing now so the click always feels like a swing
+      const tr = predict(this.engine.ball, 1.6);
+      const kc = findContact(tr, i, Math.ceil(0.09 / STEP));
+      const ok = kc >= 0 && kc * STEP <= 1.3 && (this.state === 'rally' || this.state === 'serve');
+      if (!ok) { c.armed = null; this.events.push({ type: 'whiff', player: i }); this.startWhiff(c); return; }
+      window = Math.max(window, kc * STEP + 0.3);
+    }
+    if (!c.brain) aim = { ...aim, spinBias: true };
     c.armed = { type, aim, err, armedAt: this.time, expires: this.time + window };
   }
 
@@ -310,7 +319,8 @@ export class MatchSim {
   private updatePaddle(c: PlayerCtl) {
     const P = this.engine.paddles[c.index];
     const st = c.stroke;
-    P.active = st !== null && !(st.contactDone && this.time - st.t0 > st.D + 0.05);
+    // a human's bat is always a solid object (no ball ever passes through it); the AI's bat is only live while it swings
+    P.active = !c.brain || (st !== null && !(st.contactDone && this.time - st.t0 > st.D + 0.05));
     if (st) {
       const t = this.time - st.t0;
       if (t <= st.D) {
@@ -322,6 +332,13 @@ export class MatchSim {
           P.pos[k] = h00 * st.p0[k] + h10 * st.v0[k] * D + h01 * st.pc[k] + h11 * st.vp[k] * D;
           P.vel[k] = (d00 * st.p0[k] + d10 * st.v0[k] * D + d01 * st.pc[k] + d11 * st.vp[k] * D) / D;
         }
+        // visible wind-up: a bump that is zero (with zero slope) at the moment of contact, so the hit itself is unchanged
+        const back = c.index === 0 ? 1 : -1;
+        const bg = (1 - u) * (1 - u) * u, bgd = (1 - u) * (1 - 3 * u);
+        const sc = st.type === 'serve' ? 0.9 : st.type === 'push' ? 1.3 : 1.7;
+        const lift = st.type === 'push' ? 0.5 : st.type === 'serve' ? 0.2 : -0.45;
+        P.pos.z += back * sc * 0.55 * bg; P.pos.y += lift * 0.55 * bg;
+        P.vel.z += back * sc * 0.55 * bgd / D; P.vel.y += lift * 0.55 * bgd / D;
         const w = u * u * (3 - 2 * u);
         P.n.x = st.n0.x + (st.n1.x - st.n0.x) * w; P.n.y = st.n0.y + (st.n1.y - st.n0.y) * w; P.n.z = st.n0.z + (st.n1.z - st.n0.z) * w;
         const l = Math.hypot(P.n.x, P.n.y, P.n.z) || 1; P.n.x /= l; P.n.y /= l; P.n.z /= l;
@@ -339,7 +356,14 @@ export class MatchSim {
       return;
     }
     // idle: spring towards target, speed-limited
-    const kp = 9;
+    if (!c.brain) {
+      const sgn = c.index === 0 ? 1 : -1;
+      const b = this.engine.ball;
+      const zz = b.p.z * sgn;
+      const incoming = b.v.z * sgn > 0.3 || (zz > 0.2 && zz < 2.9 && this.state === 'rally');
+      c.target.y = incoming && zz > 0.2 && zz < 2.9 ? clamp(b.p.y, TOP + 0.08, TOP + 0.5) : REST_Y;
+    }
+    const kp = c.brain ? 9 : 14;
     let wx = (c.target.x - P.pos.x) * kp, wy = (c.target.y - P.pos.y) * kp, wz = (c.target.z - P.pos.z) * kp;
     const sp = Math.hypot(wx, wy, wz);
     if (sp > c.vmax) { const k = c.vmax / sp; wx *= k; wy *= k; wz *= k; }

@@ -169,3 +169,42 @@ test('AI difficulty ordering: stronger levels beat weaker ones', () => {
   assert.ok(wins('hard', 'medium') >= 3, 'hard should beat medium');
   assert.ok(wins('medium', 'easy') >= 3, 'medium should beat easy');
 });
+
+import { describe as describeX, it as itX } from 'node:test';
+describeX('human bat is always solid', () => {
+  itX('a ball fired through the idle human bat is blocked (never passes through), without any click', async () => {
+    const { MatchSim } = await import('../src/games/mini-ping-pong/physics/sim.ts');
+    let blocked = 0;
+    for (let k = 0; k < 12; k++) {
+      const sim = new MatchSim({ gamesToWin: 1, pointsToWin: 11 }, 0, 100 + k);
+      sim.tossed = true;
+      const P = sim.engine.paddles[0];
+      P.pos.x = (k - 6) * 0.05; P.pos.y = 0.96; P.pos.z = 1.9;
+      sim.players[0].target = { x: P.pos.x, y: 0.96, z: 1.9 };
+      sim.engine.ball = { p: { x: P.pos.x, y: 0.96 + (k % 3) * 0.02, z: 1.2 }, v: { x: 0, y: 0, z: 5 }, w: { x: 0, y: 0, z: 0 } };
+      let crossed = false, hit = false;
+      for (let i = 0; i < 240 && !crossed; i++) {
+        sim.update(1 / 240);
+        if (sim.stats.hit0) hit = true;
+        if (sim.engine.ball.p.z > 2.3) crossed = true;
+      }
+      assert.ok(hit && !crossed, `ball ${k} hit=${hit} crossed=${crossed}`);
+      blocked++;
+    }
+    assert.equal(blocked, 12);
+  });
+  itX('a human swing produces visible spin on the ball', async () => {
+    const { MatchSim } = await import('../src/games/mini-ping-pong/physics/sim.ts');
+    let best = 0;
+    for (const type of ['drive', 'push'] as const) {
+      const sim = new MatchSim({ gamesToWin: 1, pointsToWin: 11 }, 1, 5);
+      sim.tossed = true;
+      sim.engine.ball = { p: { x: 0.1, y: 0.95, z: -0.6 }, v: { x: 0, y: 1.2, z: 3.2 }, w: { x: 0, y: 0, z: 0 } };
+      sim.requestSwing(0, type, { x: 0, z: -1.9 }, 0.2, 1.5);
+      for (let i = 0; i < 600; i++) { sim.update(1 / 240); if (sim.stats.hit0) break; }
+      const w = sim.engine.ball.w;
+      best = Math.max(best, Math.hypot(w.x, w.y, w.z));
+    }
+    assert.ok(best > 30, `spin ${best} rad/s`);
+  });
+});

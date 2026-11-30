@@ -26,6 +26,23 @@ const sim = (page) => page.evaluate(() => { const s = window.__pingpong.sim; ret
     const p = await ctx.newPage(); const errs = [];
     p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
     await start(p, 'ai', 'easy');
+    // solid bat: fire a ball straight at the idle human bat, no click -> it must be blocked, never pass through
+    {
+      const r = await p.evaluate(async () => {
+        const s = window.__pingpong.sim; let ok = 0;
+        for (let k = 0; k < 6; k++) {
+          s.tossed = true; s.state = 'serve';
+          const P = s.engine.paddles[0]; P.pos.x = -0.3 + k * 0.12; P.pos.y = 0.96; P.pos.z = 1.9;
+          s.players[0].target.x = P.pos.x; s.players[0].target.z = 1.9;
+          s.engine.ball = { p: { x: P.pos.x, y: 0.97, z: 1.25 }, v: { x: 0, y: 0, z: 5 }, w: { x: 0, y: 0, z: 0 } };
+          const h0 = s.stats.hit0 || 0; let crossed = false;
+          for (let i = 0; i < 200; i++) { s.update(1 / 240); if (s.engine.ball.p.z > 2.3) crossed = true; }
+          if ((s.stats.hit0 || 0) > h0 && !crossed) ok++;
+        }
+        return ok;
+      });
+      check('idle bat is solid: ball never passes through (no click)', r === 6, `${r}/6 blocked`);
+    }
     check('AI mode loads and reaches the serve state', (await sim(p)).state !== undefined);
     await p.evaluate(() => {
       const a = window.__pingpong, s = a.sim; const host = document.querySelector('[data-testid=pingpong-root] > div'); const rc = host.getBoundingClientRect();

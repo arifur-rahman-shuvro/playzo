@@ -93,7 +93,7 @@ export function paddleFrame(player: 0 | 1, c: Candidate): { n: V3; vp: V3 } {
   return { n, vp: v3(c.s * (n.x * cb + ux * sb), c.s * (n.y * cb + uy * sb), c.s * (n.z * cb + uz * sb)) };
 }
 
-interface Outcome { outSpeed: number; landing: { x: number; z: number } | null; side: number; net: boolean; cord: boolean; clearance: number; secondLanding?: { x: number; z: number } | null; firstSide?: number }
+interface Outcome { spin?: number; outSpeed: number; landing: { x: number; z: number } | null; side: number; net: boolean; cord: boolean; clearance: number; secondLanding?: { x: number; z: number } | null; firstSide?: number }
 
 /** Simulate the contact + flight with the real engine. `serve` waits for two table bounces (own half, then the receiver's). */
 export function simulate(ball: Ball, player: 0 | 1, c: Candidate, serve: boolean): Outcome {
@@ -112,7 +112,7 @@ export function simulate(ball: Ball, player: 0 | 1, c: Candidate, serve: boolean
     e.step(STEP);
     if (!hit) { P.pos.x += P.vel.x * STEP; P.pos.y += P.vel.y * STEP; P.pos.z += P.vel.z * STEP; }
     for (const ev of e.events) {
-      if (ev.type === 'paddle') { hit = true; out.outSpeed = ev.speed; e.paddles[player].active = false; }
+      if (ev.type === 'paddle') { hit = true; out.outSpeed = ev.speed; out.spin = Math.hypot(e.ball.w.x, e.ball.w.y, e.ball.w.z); e.paddles[player].active = false; }
       else if (ev.type === 'net') out.net = true;
       else if (ev.type === 'netcord') out.cord = true;
       else if (ev.type === 'table' && hit) {
@@ -128,7 +128,7 @@ export function simulate(ball: Ball, player: 0 | 1, c: Candidate, serve: boolean
   return out;
 }
 
-export interface Aim { x: number; z: number; /** Preferred top speed of the outgoing ball (m/s). */ maxSpeed?: number }
+export interface Aim { x: number; z: number; /** Preferred top speed of the outgoing ball (m/s). */ maxSpeed?: number; /** Humans: prefer brushing strokes (more spin). */ spinBias?: boolean }
 
 function score(o: Outcome, player: 0 | 1, aim: Aim, serve: boolean): number {
   let sc = 0;
@@ -143,7 +143,8 @@ function score(o: Outcome, player: 0 | 1, aim: Aim, serve: boolean): number {
   if (o.net) sc += 8;
   if (o.cord) sc += 0.6;
   sc += Math.hypot(land.x - aim.x, land.z - aim.z);
-  if (serve) sc += 0.0; 
+  // prefer strokes that really brush the ball (topspin / backspin up to ~2500 rpm): spin is part of the game
+  if (o.spin && aim.spinBias) sc -= Math.min(o.spin / 150, 1) * 0.55;
   if (o.clearance < 0.02) sc += (0.02 - o.clearance) * 12 + 0.15;
   return sc;
 }
@@ -187,7 +188,10 @@ function solveGrid(ball: Ball, player: 0 | 1, type: GridType, aim: Aim): StrokeS
       best = { ...c, ...f, score: sc, landing: o.landing, clearance: o.clearance };
     }
   };
-  for (const s of g.s) for (const ph of g.phi) for (const b of g.beta) for (const psi of psis) tryC({ s, phi: rad(ph), beta: rad(b), psi });
+  const betas: number[] = [...g.beta];
+  if (aim.spinBias && type === 'drive') betas.push(66);
+  if (aim.spinBias && type === 'push') betas.push(-54);
+  for (const s of g.s) for (const ph of g.phi) for (const b of betas) for (const psi of psis) tryC({ s, phi: rad(ph), beta: rad(b), psi });
   // refine around the best (twice, shrinking steps)
   for (const scale of [1, 0.5]) {
     if (best!.score < 0.18) break; // already accurate enough

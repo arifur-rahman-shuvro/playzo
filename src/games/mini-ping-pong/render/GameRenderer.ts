@@ -4,7 +4,6 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { BALL_R, NET_H, TOP } from '../physics/constants';
 import { predict } from '../physics/stroke';
 import type { MatchSim } from '../physics/sim';
-import { OpponentRig } from './opponent';
 import { PRESETS, type QualityLevel } from './quality';
 
 export type GameMode = 'ai' | 'local';
@@ -42,7 +41,6 @@ export class GameRenderer {
   private ballQ = new THREE.Quaternion();
   private blob!: THREE.Mesh;
   private paddles: THREE.Object3D[] = [];
-  private opponent: OpponentRig | null = null;
   private cue!: THREE.Mesh;
   private ripples: { m: THREE.Mesh; t: number }[] = [];
   private trail!: THREE.Line;
@@ -115,9 +113,8 @@ export class GameRenderer {
     let done = 0; const total = 12;
     const tick = <T,>(p: Promise<T>) => p.then((v) => { done++; onProgress(done / total); return v; });
 
-    const [hallG, tableG, paddleG, oppG, tColor, tNormal, tOrm, netA, hallBake, ballTex, wood, redC, redN, blkC, blkN] = await Promise.all([
+    const [hallG, tableG, paddleG, tColor, tNormal, tOrm, netA, hallBake, ballTex, wood, redC, redN, blkC, blkN] = await Promise.all([
       this.glb('models/hall.glb'), this.glb('models/table.glb'), this.glb('models/paddle.glb'),
-      this.opts.mode === 'ai' ? this.glb('models/opponent.glb') : Promise.resolve(new THREE.Group()),
       tick(this.tex(`tex/table-top-color${sfx}.webp`, true)), tick(this.tex(`tex/table-top-normal${sfx}.webp`, false)), tick(this.tex(`tex/table-top-orm${sfx}.webp`, false)),
       tick(this.tex('tex/net-alpha.webp', true)), tick(this.tex('tex/hall-bake.webp', true, 4)), tick(this.tex('tex/ball-color.webp', true)),
       tick(this.tex(`tex/paddle-wood-color${psfx}.webp`, true)),
@@ -206,19 +203,6 @@ export class GameRenderer {
     this.trail.frustumCulled = false; this.trail.visible = PRESETS[this.level].trail; this.scene.add(this.trail);
     this.disposables.push(tg);
 
-    // ---- opponent
-    if (this.opts.mode === 'ai') {
-      const mats = {
-        skin: new THREE.MeshStandardMaterial({ color: 0xc58c6b, roughness: 0.62 }),
-        shirt: new THREE.MeshStandardMaterial({ color: 0xe8423c, roughness: 0.7 }),
-        shorts: new THREE.MeshStandardMaterial({ color: 0x161b26, roughness: 0.75 }),
-        shoes: new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.5 }),
-        hair: new THREE.MeshStandardMaterial({ color: 0x1b1410, roughness: 0.6 }),
-      };
-      this.disposables.push(...Object.values(mats));
-      this.opponent = new OpponentRig(oppG, mats);
-      this.scene.add(this.opponent.root);
-    }
     this.disposables.push(top, body, metal, tape, netMat, woodM, redM, blkM, hallMat);
     this.applyQuality(this.level);
     this.updateCamera(0.016, null, true);
@@ -337,14 +321,6 @@ export class GameRenderer {
       const P = e.paddles[i];
       this.placePaddle(this.paddles[i], lerp(pr[i].x, P.pos.x), lerp(pr[i].y, P.pos.y), lerp(pr[i].z, P.pos.z), P.n, i);
     }
-    // in AI mode the local player's own paddle is drawn from the camera's point of view, the opponent has a body
-    if (this.opponent) {
-      const P = e.paddles[1];
-      const g = this.paddles[1];
-      const grip = new THREE.Vector3(0, -0.1, 0).applyQuaternion(g.quaternion).add(g.position);
-      const swing = sim.players[1].swingPhase;
-      this.opponent.update(dt, THREE.MathUtils.clamp(P.pos.x * 0.8, -1.1, 1.1), -2.55, grip, g.quaternion, bx, swing);
-    } else if (this.opts.mode === 'ai') this.paddles[1].visible = true;
     // trail
     if (this.trail.visible) {
       this.trailPts.unshift(new THREE.Vector3(bx, by, bz));
