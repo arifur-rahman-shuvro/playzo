@@ -275,3 +275,29 @@ describeX('human returns leave the bat low, not steeply up', () => {
     assert.ok(els.filter((e) => e > 35).length <= els.length * 0.1, 'too many steep shots');
   });
 });
+
+describeX('AI audit regressions', () => {
+  itX('the AI mostly drives (not reflex pushes), never lobs steeply, and rallies between equals are neither 2 hits nor endless', async () => {
+    const { MatchSim } = await import('../src/games/mini-ping-pong/physics/sim.ts');
+    const { attachAI } = await import('../src/games/mini-ping-pong/physics/ai.ts');
+    const types: Record<string, number> = {}; const els: number[] = []; let hits = 0, pts = 0;
+    for (const seed of [1, 2]) {
+      const sim = new MatchSim({ gamesToWin: 1, pointsToWin: 11 }, (seed % 2) as 0 | 1, seed);
+      attachAI(sim, 0, 'hard', 'balanced', seed * 3 + 1); attachAI(sim, 1, 'hard', 'balanced', seed * 5 + 2);
+      sim.onPlan = (i: { type: string }) => { if (i.type !== 'serve') types[i.type] = (types[i.type] ?? 0) + 1; };
+      let t = 0;
+      while (sim.state !== 'matchOver' && t < 400) {
+        t += 1 / 60; sim.update(1 / 60);
+        for (const e of sim.events.splice(0)) {
+          if (e.type === 'hit') { hits++; const v = sim.engine.ball.v; els.push(Math.atan2(v.y, Math.hypot(v.x, v.z)) * 57.3); }
+          if (e.type === 'point') pts++;
+        }
+      }
+    }
+    const drives = types.drive ?? 0, pushes = types.push ?? 0;
+    assert.ok(drives > pushes, `drives ${drives} vs pushes ${pushes}`);
+    assert.ok(els.filter((e) => e > 40).length <= els.length * 0.05, 'too many steep (lob-like) shots');
+    const hpp = hits / Math.max(1, pts);
+    assert.ok(hpp > 3 && hpp < 80, `hits per point ${hpp.toFixed(1)}`);
+  });
+});

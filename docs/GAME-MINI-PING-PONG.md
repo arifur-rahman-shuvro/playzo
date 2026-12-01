@@ -70,3 +70,14 @@ Found by tracing real play, not guessing:
 3. The bat was solid at all times, so it touched the ball before it bounced (volley fault) or from behind. The bat is now solid only when a touch is legal (`canTouch`), and only its front face hits.
 4. Near the ball the bat slows down (a flick can't smash the ball out); serve and AI speed noise reduced.
 Verified: unit/sim tests, 14 browser checks, and a browser run where the cursor sits on the ball (no clicks) won most points against the easy AI. Not verified: feel with a real hand on a real device.
+
+## Update: full gameplay audit (findings and fixes)
+Evidence-driven (instrumented simulations + real-browser runs), not guesses:
+1. **AI saw stale data.** Its ball history was only recorded while the ball was incoming, so for the first ~0.15 s after every opponent shot it "saw" a ball from a previous rally and fired a premature reflex push (93% of AI strokes were reflex pushes, 7% normal logic). History is now recorded every tick; the AI now drives most balls.
+2. **Solver fallback hole.** A `push` request never fell back to `drive`; when push could not land the ball it returned a failed solution (score 50) and swung anyway: many "out" shots. Now falls back drive<->push<->lob.
+3. **Steep shots.** Pushes were chosen at 50-65 degrees (they "landed" but the bounce was unreturnable): double-bounce points. Elevation is now penalised for everyone (drive <= 16 deg, push <= 26 deg).
+4. **Contact search** ignored balls that had already bounced (human and AI) - fixed with `alreadyBounced`.
+5. **Scoreboard strip** showed games (0-0) while points were being played; it now shows the current game's points with games as secondary.
+6. **AI imperfection.** With the above, experts never missed (rallies of 100+ hits); added per-level mistake rates and occasional mis-timed swings. Verified ordering: expert>easy 12/12, expert>hard 12/12, hard>medium 11/12, medium>easy 11/12 (12 seeded games each).
+7. The visual ball is 1.4x (1.7x overhead) for readability; physics keeps the real 40 mm ball.
+Known: before the ball has bounced on your side your bat is a ghost (touching it would be a volley fault), so a ball can visibly pass through the bat in that moment - by design, but it can look like a bug.

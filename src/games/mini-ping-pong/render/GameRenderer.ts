@@ -186,7 +186,7 @@ export class GameRenderer {
     ballTex.flipY = true;
     this.ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 32, 20), new THREE.MeshPhysicalMaterial({ map: ballTex, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.25, envMapIntensity: 1.1 }));
     this.ballMesh.castShadow = true;
-    if (this.opts.mode === 'local') this.ballMesh.scale.setScalar(1.7); // keep the ball readable from the overhead camera
+    this.ballMesh.scale.setScalar(this.opts.mode === "local" ? 1.7 : 1.4); // the ball must stay readable (overhead camera / far end of the table); physics keeps the real 40 mm ball
     this.scene.add(this.ballMesh);
     const bt = blobTexture();
     this.disposables.push(bt);

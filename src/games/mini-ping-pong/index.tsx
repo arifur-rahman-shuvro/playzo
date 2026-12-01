@@ -88,9 +88,9 @@ export default function MiniPingPong(props: GameProps) {
           {/* Match strip: games, server, rally */}
           <div className="pointer-events-none absolute left-1/2 top-2 z-10 max-w-[96%] -translate-x-1/2 whitespace-nowrap rounded-full border border-white/15 bg-black/55 px-3 py-1 text-xs backdrop-blur-sm sm:text-sm" aria-hidden="true">
             <span className={hud.server === 0 ? 'font-semibold text-amber-300' : 'text-white/80'}>{hud.server === 0 ? '● ' : ''}{names[0]}</span>
-            <span className="mx-2 font-mono tabular-nums">{hud.games[0]} – {hud.games[1]}</span>
+            <span className="mx-2 font-mono text-base font-semibold tabular-nums sm:text-lg">{hud.score[0]} – {hud.score[1]}</span>
             <span className={hud.server === 1 ? 'font-semibold text-amber-300' : 'text-white/80'}>{names[1]}{hud.server === 1 ? ' ●' : ''}</span>
-            <span className="ml-2 hidden text-white/55 sm:inline">Game {hud.gameNo} · first to {hud.gamesToWin}</span>
+            <span className="ml-2 hidden text-white/55 sm:inline">Game {hud.gameNo} · games {hud.games[0]}–{hud.games[1]} · first to {hud.gamesToWin}</span>
           </div>
           {hud.rally >= 3 && <div className="pointer-events-none absolute right-3 top-2 z-10 rounded-full bg-black/55 px-2.5 py-1 text-xs text-white/80" aria-hidden="true">Rally {hud.rally}</div>}
           {(hud.gamePoint !== null) && hud.phase !== 'over' && hud.phase !== 'break' && (

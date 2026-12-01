@@ -146,7 +146,8 @@ function score(o: Outcome, player: 0 | 1, aim: Aim, serve: boolean, type: GridTy
   sc += Math.hypot(land.x - aim.x, land.z - aim.z);
   // prefer strokes that really brush the ball (topspin / backspin up to ~2500 rpm): spin is part of the game
   // humans: a believable ball leaves the bat low and fast (drive <= ~14 deg, push <= ~22 deg), not steeply up
-  if (aim.spinBias && o.elev !== undefined && type !== 'lob') { const lim = (type === 'push' ? 22 : 14) / 57.3; sc += Math.max(0, o.elev - lim) * 4; }
+  // nobody (human or AI) plays a believable ball steeply up: drives <= ~16 deg, pushes <= ~26 deg (lobs are a last resort)
+  if (o.elev !== undefined && type !== 'lob' && !serve) { const lim = (type === 'push' ? 26 : 16) / 57.3; sc += Math.max(0, o.elev - lim) * 4; }
   if (aim.spinBias) sc -= Math.min(o.outSpeed / (aim.maxSpeed ?? 8), 1) * 0.3;
   if (o.spin && aim.spinBias) sc -= Math.min(o.spin / 150, 1) * 0.55;
   if (o.clearance < 0.02) sc += (0.02 - o.clearance) * 12 + 0.15;
@@ -154,7 +155,7 @@ function score(o: Outcome, player: 0 | 1, aim: Aim, serve: boolean, type: GridTy
 }
 
 const GRIDS = {
-  drive: { s: [2.6, 3.4, 4.2, 5.2, 6.4, 8, 10], phi: [-14, -6, 2, 10], beta: [28, 50] },
+  drive: { s: [3.4, 5, 7, 10], phi: [-14, -4, 6, 16, 26], beta: [26, 50, 66] },
   push: { s: [2.2, 3.2, 4.4, 5.6, 7], phi: [14, 24, 34, 44], beta: [-22, -38] },
   lob: { s: [2.5, 3.5, 4.5, 5.5, 6.5, 7.5], phi: [40, 52, 64], beta: [-12, 8] },
   serve: { s: [2.2, 3.4, 4.6, 6, 7.5], phi: [4, 14, 24, 34], beta: [-32, -12, 14] },
@@ -163,9 +164,9 @@ const GRIDS = {
 /** Grid search + local refinement for paddle speed/tilt/brush so the ball lands at `aim`. */
 export function solveStroke(ball: Ball, player: 0 | 1, type: StrokeType, aim: Aim): StrokeSolution {
   let sol = solveGrid(ball, player, type, aim);
-  if (type === 'drive' && sol.score >= 1.2) {
-    const push = solveGrid(ball, player, 'push', aim);
-    if (push.score < sol.score) sol = push;
+  if ((type === 'drive' || type === 'push') && sol.score >= 1.2) {
+    const other = solveGrid(ball, player, type === 'drive' ? 'push' : 'drive', aim);
+    if (other.score < sol.score) sol = other;
   }
   if (type !== 'serve' && sol.score >= 1.2) {
     const lob = solveGrid(ball, player, 'lob', aim);
@@ -174,7 +175,7 @@ export function solveStroke(ball: Ball, player: 0 | 1, type: StrokeType, aim: Ai
   return sol;
 }
 
-function solveGrid(ball: Ball, player: 0 | 1, type: GridType, aim: Aim): StrokeSolution {
+export function solveGrid(ball: Ball, player: 0 | 1, type: GridType, aim: Aim): StrokeSolution {
   const serve = type === 'serve';
   const g = GRIDS[type];
   const dir = player === 0 ? -1 : 1;

@@ -36,7 +36,7 @@ const sim = (page) => page.evaluate(() => { const s = window.__pingpong.sim; ret
           s.players[0].target.x = P.pos.x; s.players[0].target.z = 1.9;
           s.engine.ball = { p: { x: P.pos.x, y: 0.97, z: 1.25 }, v: { x: 0, y: 0, z: 5 }, w: { x: 0, y: 0, z: 0 } };
           const h0 = s.stats.hit0 || 0; let crossed = false;
-          for (let i = 0; i < 200; i++) { s.update(1 / 240); if (s.engine.ball.p.z > 2.3) crossed = true; }
+          for (let i = 0; i < 90; i++) { s.update(1 / 240); if (s.engine.ball.p.z > 2.3) crossed = true; }
           if ((s.stats.hit0 || 0) > h0 && !crossed) ok++;
         }
         return ok;

@@ -22,10 +22,10 @@ export interface Profile {
 }
 
 export const PROFILES: Record<Difficulty, Profile> = {
-  easy: { reaction: 0.42, posNoise: 0.07, velNoise: 0.6, vmax: 2.5, vStroke: 4.6, err: 1.15, power: 0.3, mistake: 0.12 },
-  medium: { reaction: 0.28, posNoise: 0.035, velNoise: 0.3, vmax: 3.6, vStroke: 6.2, err: 0.7, power: 0.5, mistake: 0.05 },
-  hard: { reaction: 0.2, posNoise: 0.016, velNoise: 0.12, vmax: 5, vStroke: 7.8, err: 0.35, power: 0.72, mistake: 0.015 },
-  expert: { reaction: 0.15, posNoise: 0.006, velNoise: 0.04, vmax: 6.4, vStroke: 9.2, err: 0.16, power: 0.9, mistake: 0 },
+  easy: { reaction: 0.42, posNoise: 0.07, velNoise: 0.6, vmax: 2.5, vStroke: 4.6, err: 1.15, power: 0.3, mistake: 0.22 },
+  medium: { reaction: 0.28, posNoise: 0.035, velNoise: 0.3, vmax: 3.6, vStroke: 6.2, err: 0.7, power: 0.5, mistake: 0.1 },
+  hard: { reaction: 0.2, posNoise: 0.016, velNoise: 0.12, vmax: 5, vStroke: 7.8, err: 0.35, power: 0.72, mistake: 0.1 },
+  expert: { reaction: 0.15, posNoise: 0.006, velNoise: 0.04, vmax: 6.4, vStroke: 9.2, err: 0.16, power: 0.9, mistake: 0.07 },
 };
 
 export const PERSONALITY_LABEL: Record<Personality, string> = {
@@ -54,7 +54,7 @@ export class AIBrain {
 
   private perceived(sim: MatchSim): Ball {
     const now = sim.time;
-    this.hist.push({ t: now, ball: { p: { ...sim.engine.ball.p }, v: { ...sim.engine.ball.v }, w: { ...sim.engine.ball.w } } });
+    // (the history is recorded every tick in think(), so the delayed sample is never stale)
     while (this.hist.length > 1 && now - this.hist[1].t >= this.profile.reaction) this.hist.shift();
     const h = this.hist[0];
     const pr = this.profile;
@@ -91,7 +91,7 @@ export class AIBrain {
   private chooseType(ball: Ball, me: PlayerCtl): StrokeType {
     const incomingTop = (me.index === 0 ? -1 : 1) * ball.w.z; // heuristic
     void incomingTop;
-    const low = ball.p.y < TOP + 0.09;
+    const low = ball.p.y < TOP + 0.04;
     const r = this.rng();
     if (this.personality === 'defensive') return low || r < 0.45 ? 'push' : 'drive';
     if (this.personality === 'aggressive') return low && r < 0.6 ? 'push' : 'drive';
@@ -102,6 +102,7 @@ export class AIBrain {
     void dt;
     const sgn = me.index === 0 ? 1 : -1;
     const pr = this.profile;
+    this.hist.push({ t: sim.time, ball: { p: { ...sim.engine.ball.p }, v: { ...sim.engine.ball.v }, w: { ...sim.engine.ball.w } } });
 
     // ---- serving
     if (sim.state === 'serve' && sim.rules.server === me.index) {
@@ -131,7 +132,7 @@ export class AIBrain {
     }
     const ball = this.perceived(sim);
     const tr = predict(ball, 1.5);
-    const kc = findContact(tr, me.index, 0);
+    const kc = findContact(tr, me.index, 0, undefined, sim.alreadyBounced(me.index));
     if (kc < 0) {
       // No clean contact in the (noisy, delayed) prediction: reflex — slide towards the ball's line and arm a safe push.
       const vz = ball.v.z * sgn;
@@ -157,7 +158,9 @@ export class AIBrain {
       this.lastDecisionRally = sim.rallyHits;
       const type = this.chooseType({ p: cp, v: tr.v[kc], w: tr.w[kc] }, me);
       const { aim } = this.chooseAim(sim, me, type, cp.y);
-      sim.requestSwing(me.index, type, aim, pr.err, 1.3);
+      // a slip: now and then the swing itself goes wrong (mistimed / mis-angled), which is what ends rallies between equals
+      const slip = this.rng() < pr.mistake * 0.7;
+      sim.requestSwing(me.index, type, aim, slip ? pr.err * 6 + 0.5 : pr.err, 1.3);
     }
   }
 }
