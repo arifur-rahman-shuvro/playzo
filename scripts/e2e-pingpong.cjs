@@ -31,7 +31,7 @@ const sim = (page) => page.evaluate(() => { const s = window.__pingpong.sim; ret
       const r = await p.evaluate(async () => {
         const s = window.__pingpong.sim; let ok = 0;
         for (let k = 0; k < 6; k++) {
-          s.tossed = true; s.state = 'serve'; s.rules.server = 0; s.rules.stage = 'toss';
+          s.state = 'rally'; s.rules.phase = 'rally'; s.rules.lastHitter = 1; s.rules.bouncedOpp = true;
           const P = s.engine.paddles[0]; P.pos.x = -0.3 + k * 0.12; P.pos.y = 0.96; P.pos.z = 1.9;
           s.players[0].target.x = P.pos.x; s.players[0].target.z = 1.9;
           s.engine.ball = { p: { x: P.pos.x, y: 0.97, z: 1.25 }, v: { x: 0, y: 0, z: 5 }, w: { x: 0, y: 0, z: 0 } };

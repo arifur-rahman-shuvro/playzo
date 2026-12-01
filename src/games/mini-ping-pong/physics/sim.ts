@@ -262,7 +262,10 @@ export class MatchSim {
   }
 
   /** A human whose bat is close to where the ball will be gets the return made for them (timing + face angle) — no click needed. */
+  /** Tests can turn the assisted return off to look at the raw block. */
+  autoReturnEnabled = true;
   private autoReturn(c: PlayerCtl) {
+    if (!this.autoReturnEnabled) return;
     if (c.brain || (c.stroke && !c.stroke.contactDone)) return;
     const recv = this.state === 'serve' && this.tossed && this.rules.server !== c.index && this.rules.stage !== 'toss';
     if (this.state !== 'rally' && !recv) return;
@@ -278,7 +281,7 @@ export class MatchSim {
     const dist = Math.hypot(cp.x - P.pos.x, cp.z - P.pos.z);
     if (dist > AUTO_R) return;
     const aim = c.hint ?? { x: 0, z: -sgn * 1.0 };
-    c.armed = { type: cp.y > TOP + 0.22 ? 'drive' : 'push', aim: { ...aim, spinBias: true }, err: 0.3 + dist * 0.5, armedAt: this.time, expires: this.time + 0.5 };
+    c.armed = { type: cp.y > TOP + 0.09 ? 'drive' : 'push', aim: { ...aim, spinBias: true }, err: 0.3 + dist * 0.5, armedAt: this.time, expires: this.time + 0.5 };
   }
 
   /** Server that has tossed but not committed a hit: hit automatically (lower quality) so a serve is never impossible. */
@@ -354,7 +357,7 @@ export class MatchSim {
   /** Would a racket touch by player i be legal right now? */
   canTouch(i: 0 | 1): boolean {
     const r = this.rules;
-    if (this.state === 'serve') return r.server === i && this.tossed && r.stage === 'toss';
+    if (this.state === 'serve') { const st = this.players[i].stroke; return r.server === i && this.tossed && r.stage === 'toss' && !!st && !st.contactDone; }
     if (this.state === 'rally') return r.phase === 'rally' && r.lastHitter !== i && r.bouncedOpp;
     return false;
   }
@@ -428,7 +431,18 @@ export class MatchSim {
     const k = al > a ? a / al : 1;
     P.vel.x += ax * k; P.vel.y += ay * k; P.vel.z += az * k;
     // relax face towards rest
-    P.n.x += (c.restN.x - P.n.x) * 0.1; P.n.y += (c.restN.y - P.n.y) * 0.1; P.n.z += (c.restN.z - P.n.z) * 0.1;
+    let tn = c.restN, nk = 0.1;
+    if (!c.brain && this.canTouch(c.index)) {
+      // a block (no planned stroke): tilt the face so the ball leaves low and towards the other end, never popping up
+      const sgn = c.index === 0 ? 1 : -1; const b = this.engine.ball;
+      const ax = c.hint?.x ?? 0, az = -sgn * 1.0;
+      const dx = ax - b.p.x, dz = az - b.p.z, dl = Math.hypot(dx, dz) || 1;
+      const sv = 5, el = Math.tan(20 / 57.3);
+      const vx = dx / dl * sv - b.v.x, vy = el * sv - b.v.y, vz = dz / dl * sv - b.v.z;
+      const vl = Math.hypot(vx, vy, vz) || 1;
+      tn = { x: vx / vl, y: vy / vl, z: vz / vl }; nk = 0.6;
+    }
+    P.n.x += (tn.x - P.n.x) * nk; P.n.y += (tn.y - P.n.y) * nk; P.n.z += (tn.z - P.n.z) * nk;
     c.swingPhase = 0;
   }
 }

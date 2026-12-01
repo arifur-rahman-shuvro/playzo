@@ -177,7 +177,7 @@ describeX('human bat is always solid', () => {
     let blocked = 0;
     for (let k = 0; k < 12; k++) {
       const sim = new MatchSim({ gamesToWin: 1, pointsToWin: 11 }, 0, 100 + k);
-      sim.tossed = true;
+      sim.state = 'rally'; sim.rules.phase = 'rally'; sim.rules.lastHitter = 1; sim.rules.bouncedOpp = true;
       const P = sim.engine.paddles[0];
       P.pos.x = (k - 6) * 0.05; P.pos.y = 0.96; P.pos.z = 1.9;
       sim.players[0].target = { x: P.pos.x, y: 0.96, z: 1.9 };
@@ -247,5 +247,31 @@ describeX('legal-touch rule for the bat', () => {
     assert.equal(sim.canTouch(0), false);
     assert.ok(!sim.stats.hit0, 'bat touched the ball before it bounced');
     assert.notEqual(sim.rules.score[1], 1, 'volley point was awarded');
+  });
+});
+
+describeX('human returns leave the bat low, not steeply up', () => {
+  itX('scripted pointer user: drive/push returns average a flat elevation (< 20 deg) and almost none are lobs', async () => {
+    const { MatchSim, mulberry32 } = await import('../src/games/mini-ping-pong/physics/sim.ts');
+    const { attachAI } = await import('../src/games/mini-ping-pong/physics/ai.ts');
+    const els: number[] = [];
+    for (const seed of [1, 2, 3]) {
+      const sim = new MatchSim({ gamesToWin: 1, pointsToWin: 11 }, (seed % 2) as 0 | 1, seed);
+      attachAI(sim, 1, 'medium', 'balanced', seed * 3);
+      const rng = mulberry32(seed + 4); let t = 0; let planned = false;
+      sim.onPlan = (i: { player: number; type: string }) => { if (i.player === 0 && i.type !== 'serve') planned = true; };
+      while (t < 200 && sim.state !== 'matchOver') {
+        t += 1 / 60; const b = sim.engine.ball;
+        if (sim.state === 'serve' && sim.rules.server === 0) { if (!sim.tossed) { if (sim.stateT > 0.8) sim.toss(0); } else if (!sim.players[0].armed && !sim.players[0].stroke) sim.requestSwing(0, 'serve', { x: 0, z: -1, maxSpeed: 6 }, 0.4, 1.0); }
+        else if ((sim.state === 'rally' || sim.state === 'serve') && (b.v.z > 0 || b.p.z > 0.2)) sim.setTarget(0, b.p.x, b.p.z);
+        sim.players[0].hint = { x: rng() - 0.5, z: -1.0, maxSpeed: 10 };
+        sim.update(1 / 60);
+        for (const e of sim.events.splice(0)) if (e.type === 'hit' && e.player === 0 && planned) { const v = sim.engine.ball.v; els.push(Math.atan2(v.y, Math.hypot(v.x, v.z)) * 57.3); planned = false; }
+      }
+    }
+    assert.ok(els.length >= 30, `only ${els.length} returns`);
+    const avg = els.reduce((a, b) => a + b, 0) / els.length;
+    assert.ok(avg < 20, `average elevation ${avg.toFixed(1)}`);
+    assert.ok(els.filter((e) => e > 35).length <= els.length * 0.1, 'too many steep shots');
   });
 });
