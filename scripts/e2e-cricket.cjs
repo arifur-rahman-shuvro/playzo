@@ -14,6 +14,7 @@ async function start(page, mode, diff, shot) {
   await page.getByRole('button', { name: /^start/i }).first().click();
   await page.waitForFunction(() => window.__cricket && document.querySelector('[data-testid=cricket-root]')?.getAttribute('data-phase') !== 'loading', null, { timeout: 120000 });
   await page.getByRole('button', { name: /^start/i }).first().click().catch(() => {});
+  await page.getByRole('button', { name: /^bat$/i }).click({ timeout: 1500 }).catch(() => {});
   await page.evaluate(() => { window.__cricket.timeScale = 4; });
   await page.waitForTimeout(2500);
   if (shot) await page.screenshot({ path: shot });
@@ -50,6 +51,10 @@ async function start(page, mode, diff, shot) {
   const mid = await p.evaluate(() => { const s = window.__cricket.sim; return { cur: s.cur, balls: s.innings[0].legalBalls, runs: s.innings[0].runs, wk: s.innings[0].wickets, done: s.innings[0].done, mv: window.__moves }; });
   check('first innings completes (overs or wickets) and the second starts', mid.cur === 1 && mid.done, JSON.stringify(mid));
   await p.screenshot({ path: '/tmp/e2e_cricket_mid.png' });
+  await p.keyboard.press('Tab'); await p.waitForTimeout(400);
+  check('scorecard opens (Tab) and lists both innings', await p.evaluate(() => { const t = document.querySelector('[data-testid=cricket-scorecard]'); return !!t && /\(\d+(\.\d)? ov\)/.test(t.textContent || ''); }));
+  await p.keyboard.press('Tab');
+
   await p.waitForFunction(() => window.__cricket.sim.phase === 'over', null, { timeout: 170000 }).catch(() => {});
   const end = await p.evaluate(() => { const s = window.__cricket.sim; return { phase: s.phase, r: s.innings.map((i) => `${i.runs}/${i.wickets}`) }; });
   check('match reaches a result', end.phase === 'over', JSON.stringify(end));

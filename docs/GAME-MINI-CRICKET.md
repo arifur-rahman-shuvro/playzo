@@ -73,3 +73,10 @@ Audio: procedural (bat crack by timing quality, ball-on-pitch thud, stumps clatt
 **Tested (automated):** `tests/cricket.test.ts` (22 tests: pitching accuracy, pace, swing, spin direction, bounce/roll, stumps, six-vs-four, bat timing windows/edges/misses/aerial, wides/no-balls/free hit, bowled/LBW, over/innings/target/win logic, AI-vs-AI soak with no stuck states, AI skill ordering, wide-avoidance) — `npm run check` 63/63. `scripts/e2e-cricket.cjs` (Playwright, software GL, 12 checks): loads, plays a full 2-innings AI match with real input, result + end screen, rematch, local mode with keyboard, pause, no page errors. `scripts/cricket-sim.ts` is the balance soak (`npx tsx scripts/cricket-sim.ts 12`): ~7–12 runs/over (easy→expert), extras ≈ 5 %, dots ≈ 30–37 %.
 
 **Honest limits / NOT tested:** real phone/desktop-GPU feel and FPS (only software GL was available), touch ergonomics, audio on real devices, human balance (the bots hit more perfectly timed shots than most people will), fielders are not user-controlled, runs are automatic, no stumped/bye/leg-bye/DRS/super over, bat contact is a timing solver (not rigid-body), caught dismissals are over-represented in AI-vs-AI (≈2/3 of wickets).
+
+---
+## 10. "WCC3-style" roadmap (owner request, Dec 2)
+Owner asked for the mechanics/system/graphics feel of the mobile game WCC3. We cannot copy that game's art, logos, UI or files (copyright, and we have none of them); we build **original** equivalents of the genre features. No commentary (owner said so).
+- **Round 1 (done, pushed):** toss choice (bat/bowl) vs AI, 10/20 overs and 10 wickets, front/back-foot choice (Z/X, wrong foot costs timing and power), bowling variations (yorker, bouncer, slower ball, wide yorker; keys 5–8), in-match scorecard (Tab).
+- **Round 2:** fielding control (switch fielder, throw to either end, dive/catch), manual run calls (run / stay / return).
+- **Round 3:** tournament/series mode (in-memory only, no saves), broadcast-style scoreboard/graphics, replay camera, better player models/animation.

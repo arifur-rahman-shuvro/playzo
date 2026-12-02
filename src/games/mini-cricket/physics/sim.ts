@@ -75,6 +75,8 @@ export class MatchSim {
   fielders: Fielder[] = [];
   preset: FieldPreset = 'balanced';
   cards: BatterCard[] = freshCards();
+  /** First innings batting cards (kept for the scorecard). */
+  firstCards: BatterCard[] | null = null;
   striker = 0; nonStriker = 1; nextIn = 2;
   delivery: Delivery | null = null;
   swing: Swing | null = null;
@@ -502,7 +504,7 @@ export class MatchSim {
     this.cur = 1;
     const first = this.innings[0];
     this.innings[1].target = first.runs + 1;
-    this.cards = freshCards(); this.striker = 0; this.nonStriker = 1; this.nextIn = 2; this.freeHit = false;
+    this.firstCards = this.cards; this.cards = freshCards(); this.striker = 0; this.nonStriker = 1; this.nextIn = 2; this.freeHit = false;
     this.prepareNext(); this.readyT = 2.0;
     this.resetField();
   }

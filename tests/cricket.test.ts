@@ -105,6 +105,11 @@ describeX('cricket: bat contact', () => {
     const e = resolveBat(ball(), 0.11, { az: 0, loft: 0.1 }, r, { length: 5 });
     assert.equal(e.kind, 'edge');
   });
+  itX('the right foot for the length gives better contact than the wrong one', () => {
+    const r1 = resolveBat({ p: { x: 0.1, y: 0.7, z: HIT_Z }, v: { x: 0, y: -1, z: 25 }, w: { x: 0, y: 0, z: 0 } }, 0.04, { az: 0, loft: 0.1, foot: 'front' }, mulberry32(2), { length: 3 });
+    const r2 = resolveBat({ p: { x: 0.1, y: 0.7, z: HIT_Z }, v: { x: 0, y: -1, z: 25 }, w: { x: 0, y: 0, z: 0 } }, 0.04, { az: 0, loft: 0.1, foot: 'back' }, mulberry32(2), { length: 3 });
+    assert.ok(r1.power > r2.power, `front ${r1.power} vs back ${r2.power}`);
+  });
   itX('aerial shots go higher than ground shots', () => {
     const g = resolveBat(ball(), 0, { az: 0, loft: 0 }, mulberry32(1), { length: 5 }).v!;
     const a = resolveBat(ball(), 0, { az: 0, loft: 1 }, mulberry32(1), { length: 5 }).v!;

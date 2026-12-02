@@ -129,7 +129,39 @@ export default function MiniCricket(props: GameProps) {
             </div>
           )}
 
-          {h.tutorial && !props.paused && (
+          {h.toss?.pending && (
+            <div data-ui className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 p-4" data-testid="cricket-toss">
+              <div className="w-full max-w-xs rounded-2xl border border-white/20 bg-[#121722] p-5 text-center">
+                <div className="text-lg font-bold">You won the toss!</div>
+                <div className="mt-1 text-sm text-white/70">Choose what to do first</div>
+                <div className="mt-4 flex gap-2">
+                  <button type="button" className="btn btn-primary flex-1" onClick={() => app?.chooseToss(true)}>Bat</button>
+                  <button type="button" className="btn btn-secondary flex-1" onClick={() => app?.chooseToss(false)}>Bowl</button>
+                </div>
+              </div>
+            </div>
+          )}
+          <button type="button" data-ui className="btn btn-secondary absolute left-2 top-12 z-20 !min-h-[30px] !px-2 !text-[11px]" onClick={() => app?.toggleCard()} aria-pressed={h.card}>Scorecard</button>
+          {batter && !touch && <div className="pointer-events-none absolute bottom-3 left-[130px] z-10 flex gap-1 text-[10px]" aria-hidden="true">{(['front', 'back'] as const).map((f) => <span key={f} className={`rounded-full px-2 py-0.5 ${h.foot === f ? 'bg-violet-400 text-black' : 'bg-black/55 text-white/70'}`}>{f === 'front' ? 'Z front foot' : 'X back foot'}</span>)}</div>}
+          {batter && touch && <div data-ui className="absolute bottom-3 left-[130px] z-20 flex gap-1">{(['front', 'back'] as const).map((f) => <button key={f} type="button" aria-pressed={h.foot === f} className={`btn !min-h-[30px] !px-2 !text-[10px] ${h.foot === f ? 'btn-primary' : 'btn-secondary'}`} onClick={() => app?.setFoot(h.foot === f ? 'auto' : f)}>{f === 'front' ? 'Front foot' : 'Back foot'}</button>)}</div>}
+          {h.card && h.sheet && (
+            <div data-ui className="absolute inset-x-3 top-14 z-30 mx-auto max-h-[70%] max-w-lg overflow-auto rounded-2xl border border-white/20 bg-[#0B0D12]/95 p-3 text-xs" data-testid="cricket-scorecard">
+              <div className="mb-2 flex items-center justify-between"><b className="text-sm">Scorecard</b><button type="button" className="btn btn-secondary !min-h-[28px] !px-2 !text-[11px]" onClick={() => app?.toggleCard()}>Close</button></div>
+              {h.sheet.map((s, i) => (
+                <div key={i} className="mb-3">
+                  <div className="flex justify-between border-b border-white/10 pb-1 font-semibold"><span>{s.team}</span><span>{s.runs}/{s.wkts} ({s.overs} ov)</span></div>
+                  {s.batters.map((b) => <div key={b.n} className="flex justify-between py-0.5 text-white/80"><span>Batter {b.n}{b.out ? '' : ' *'}</span><span>{b.runs} ({b.balls}) · {b.fours}×4 {b.sixes}×6</span></div>)}
+                  <div className="mt-1 flex flex-wrap gap-1">{s.balls.map((l, k) => <span key={k} className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-semibold ${DOT[l] ?? 'bg-sky-400/80 text-black'}`}>{l}</span>)}</div>
+                </div>
+              ))}
+            </div>
+          )}
+          {bowler && !h.toss?.pending && (
+            <div data-ui className="absolute left-2 top-24 z-20 flex flex-col gap-1">
+              {([['yorker', '5 Yorker'], ['bouncer', '6 Bouncer'], ['slower', '7 Slower'], ['wide', '8 Wide yorker']] as const).map(([v, l]) => <button key={v} type="button" className="btn btn-secondary !min-h-[28px] !px-2 !text-[11px]" onClick={() => app?.setVariation(v)}>{l}</button>)}
+            </div>
+          )}
+          {h.tutorial && !props.paused && !h.toss?.pending && (
             <div className="absolute inset-x-3 bottom-3 z-20 mx-auto max-w-md rounded-xl border border-white/15 bg-black/75 p-3 text-xs leading-relaxed backdrop-blur-sm sm:text-sm" data-testid="cricket-tutorial" data-ui>
               {h.role === 'bowl' ? <p><b>You bowl first.</b> Pick the delivery type and field, aim the green ring on the pitch, start the run-up and click/tap again inside the <b>green window</b> to release accurately.</p>
                 : h.role === 'both' ? <p>Two players, one device. The <b>batter</b> uses the mouse/touch (aim + click to swing). The <b>bowler</b> uses WASD to aim, 1–4 for type, and Enter to run up then release.</p>

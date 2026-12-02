@@ -9,6 +9,8 @@ export interface ShotAim {
   loft: number;
   /** Forward defensive (dead bat). */
   block?: boolean;
+  /** Footwork: front foot suits full balls, back foot short ones. undefined = no commitment (neutral). */
+  foot?: 'front' | 'back';
 }
 
 export type Quality = 'perfect' | 'good' | 'ok' | 'poor' | 'mistimed' | 'miss';
@@ -71,7 +73,10 @@ export function resolveBat(ball: Ball, tau: number, aim: ShotAim, rng: Rng, opts
   const h = ball.p.y;
   const reachOff = 1.15, reachLeg = 0.9;
   const lateral = ball.p.x;
-  const quality = qualityOf(Math.abs(tau));
+  // Footwork: the right foot for the length gives a little timing leeway, the wrong one costs a lot
+  const idealFoot = opts.length < 5.2 ? 'front' : 'back';
+  const footMult = aim.foot ? (aim.foot === idealFoot ? 0.9 : 1.4) : 1;
+  const quality = qualityOf(Math.abs(tau) * footMult);
   const name = shotName(aim.az, aim.loft, !!aim.block, opts.length);
   const inReach = h >= 0.05 && h <= 1.95 && lateral <= reachOff && lateral >= -reachLeg;
   if (!inReach || quality === 'miss') return { kind: 'miss', quality: 'miss', timing: tau, shot: name, power: 0 };
@@ -99,7 +104,7 @@ export function resolveBat(ball: Ball, tau: number, aim: ShotAim, rng: Rng, opts
   const n: V3 = { x: Math.sin(az) * Math.cos(el), y: Math.sin(el), z: -Math.cos(az) * Math.cos(el) };
 
   const P = aim.block ? 0.12 : 0.42 + 0.58 * Math.min(1, 0.45 + 0.55 * loft);
-  const vbat = VBAT_MAX * P * QF[quality] * (opts.powerScale ?? 1);
+  const vbat = VBAT_MAX * P * QF[quality] * (opts.powerScale ?? 1) * (aim.foot && aim.foot !== idealFoot ? 0.85 : 1);
   const e = aim.block ? 0.1 : 0.46;
   const vn = ball.v.x * n.x + ball.v.y * n.y + ball.v.z * n.z; // negative when the ball comes at the face
   const outN = (1 + e) * vbat - e * Math.min(vn, 0) * 1 ;

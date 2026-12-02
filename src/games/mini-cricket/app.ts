@@ -23,6 +23,10 @@ export interface HudState {
   bowl: { type: BowlType; typeLabel: string; pace: number; swing: number; field: FieldPreset; fieldLabel: string; lenLabel: string; ok: boolean };
   aim: { az: number; loft: number; block: boolean };
   meter: number | null;
+  toss: { winner: Team; pending: boolean } | null;
+  foot: 'auto' | 'front' | 'back';
+  card: boolean;
+  sheet: { team: string; runs: number; wkts: number; overs: string; balls: string[]; batters: { n: number; runs: number; balls: number; out: boolean; fours: number; sixes: number }[] }[] | null;
   shot: { text: string; id: number } | null;
   banner: { title: string; sub?: string; tone: 'good' | 'bad' | 'neutral'; id: number } | null;
   prompt: string | null;
@@ -70,6 +74,10 @@ export class MiniCricketApp {
   private touch = false;
   /** Test hook: >1 runs the simulation faster than real time (software-GL browsers are slow). */
   timeScale = 1;
+  private toss: { winner: Team; pending: boolean } | null = null;
+  private foot: 'auto' | 'front' | 'back' = 'auto';
+  private showCard = false;
+  private seedBase = 0; private cfg = { overs: 2, wickets: 3 };
 
   constructor(private o: AppOptions) {}
   private p() { return this.o.props(); }
@@ -80,8 +88,11 @@ export class MiniCricketApp {
     this.difficulty = props.difficulty ?? 'medium';
     this.touch = isTouchDevice();
     const seed = (Math.random() * 2 ** 31) | 0;
-    const firstBat: Team = Math.random() < 0.5 ? 0 : 1;
-    this.sim = new MatchSim({ overs: Number(s.overs ?? '2'), wickets: Number(s.wickets ?? '3') }, firstBat, seed);
+    const firstBat: Team = this.mode === 'ai' ? (Math.random() < 0.5 ? 0 : 1) : 0;
+    this.seedBase = seed; this.cfg = { overs: Number(s.overs ?? '2'), wickets: Number(s.wickets ?? '3') };
+    const winner: Team = Math.random() < 0.5 ? 0 : 1;
+    this.toss = { winner, pending: this.mode === 'ai' && winner === 0 };
+    this.sim = new MatchSim(this.cfg, firstBat, seed);
     this.bowlRng = mulberry32(seed ^ 0xabcdef);
     if (this.mode === 'ai') {
       const pick = s.personality && s.personality !== 'random' ? (s.personality as Personality) : (['attacking', 'balanced', 'defensive'] as Personality[])[Math.floor(this.bowlRng() * 3)];
@@ -101,7 +112,7 @@ export class MiniCricketApp {
     this.configureRoles();
     this.hud = this.buildHud(); this.hud.tutorial = true;
     const n = this.names();
-    this.banner('Toss', `${n[firstBat]} won the toss and will bat first`, 'neutral', 2600);
+    if (this.toss && !this.toss.pending) { const t = this.toss.winner; if (this.mode === 'ai') { const bats = Math.random() < 0.5; this.startWith(bats ? t : t === 0 ? 1 : 0); this.banner('Toss', `${n[t]} won the toss and chose to ${bats ? 'bat' : 'bowl'}`, 'neutral', 2600); } }
     this.emit();
     if (import.meta.env.DEV || (typeof location !== 'undefined' && /[?&]e2e=1/.test(location.search))) (window as unknown as Record<string, unknown>).__cricket = this;
   }
@@ -110,6 +121,39 @@ export class MiniCricketApp {
     this.last = performance.now();
     const loop = (t: number) => { if (this.disposed) return; this.raf = requestAnimationFrame(loop); this.frame(t); };
     this.raf = requestAnimationFrame(loop);
+  }
+
+  /** Re-create the match with the chosen first batting team (toss). */
+  private startWith(firstBat: Team) {
+    this.sim = new MatchSim(this.cfg, firstBat, this.seedBase);
+    this.configureRoles();
+  }
+  chooseToss(bat: boolean) {
+    if (!this.toss?.pending) return;
+    this.toss = { winner: this.toss.winner, pending: false };
+    this.startWith(bat ? 0 : 1);
+    const n = this.names();
+    this.banner('Toss', `${n[0]} chose to ${bat ? 'bat' : 'bowl'} first`, 'neutral', 2200);
+    this.emit();
+  }
+  toggleCard() { this.showCard = !this.showCard; this.emit(); this.syncHud(performance.now()); }
+  setFoot(f: 'auto' | 'front' | 'back') { this.foot = f; }
+  private sheet() {
+    const sim = this.sim; const n = this.names();
+    return sim.innings.map((inn, i) => {
+      const cards = i === 0 ? (sim.cur === 0 ? sim.cards : sim.firstCards) : sim.cur === 1 ? sim.cards : null;
+      const batters = (cards ?? []).map((c, k) => ({ n: k + 1, ...c })).filter((c) => c.balls > 0 || c.out || c.runs > 0);
+      return { team: n[inn.batting], runs: inn.runs, wkts: inn.wickets, overs: sim.overText(inn), balls: inn.log.map((l) => l.label), batters };
+    });
+  }
+
+  /** Delivery presets: yorker / bouncer / slower ball / wide yorker. */
+  setVariation(v: 'yorker' | 'bouncer' | 'slower' | 'wide') {
+    const s = this.sel;
+    if (v === 'yorker') { s.len = 1.2; if (s.x > 0.5 || s.x < -0.4) s.x = 0.1; }
+    if (v === 'bouncer') { s.len = 9.6; if (s.type === 'off' || s.type === 'leg') s.type = 'fast'; s.x = 0.2; }
+    if (v === 'slower') s.pace = clamp(s.pace * 0.55, 0, 1);
+    if (v === 'wide') { s.len = 1.4; s.x = 0.9; }
   }
 
   // ------------------------------------------------------------------ roles
@@ -178,14 +222,18 @@ export class MiniCricketApp {
     const sim = this.sim;
     if (e.code === 'Space') { if (this.humanBats() && (sim.phase === 'runup' || sim.phase === 'flight')) { this.aim.block = e.shiftKey; this.doSwing(); } else if (this.humanBowls() && !local) this.bowlPress(); }
     if (e.code === 'Enter' && local && this.humanBowls()) this.bowlPress();
+    if (e.code === 'Tab') { e.preventDefault(); this.toggleCard(); }
+    if (e.code === 'KeyZ' && this.humanBats() && !this.humanBowls()) this.foot = this.foot === 'front' ? 'auto' : 'front';
+    if (e.code === 'KeyX' && this.humanBats() && !this.humanBowls()) this.foot = this.foot === 'back' ? 'auto' : 'back';
+    if (this.humanBowls()) { const v = ({ Digit5: 'yorker', Digit6: 'bouncer', Digit7: 'slower', Digit8: 'wide' } as const)[e.code as 'Digit5']; if (v) this.setVariation(v); }
     if (this.humanBowls()) {
       const n = e.code.startsWith('Digit') ? Number(e.code.slice(5)) : 0;
       if (n >= 1 && n <= 4) this.sel.type = TYPES[n - 1];
       if (e.code === 'KeyQ') this.sel.swing = clamp(this.sel.swing - 0.5, -1, 1);
       if (e.code === 'KeyE') this.sel.swing = clamp(this.sel.swing + 0.5, -1, 1);
       if (e.code === 'KeyF') this.cycleField();
-      if (e.code === 'BracketLeft' || e.code === 'KeyZ') this.sel.pace = clamp(this.sel.pace - 0.1, 0, 1);
-      if (e.code === 'BracketRight' || e.code === 'KeyX') this.sel.pace = clamp(this.sel.pace + 0.1, 0, 1);
+      if (e.code === 'BracketLeft') this.sel.pace = clamp(this.sel.pace - 0.1, 0, 1);
+      if (e.code === 'BracketRight') this.sel.pace = clamp(this.sel.pace + 0.1, 0, 1);
     }
   }
 
@@ -217,7 +265,7 @@ export class MiniCricketApp {
 
   /** Swing the bat with the current aim. */
   doSwing(): boolean {
-    const a: ShotAim = { az: this.aim.az, loft: this.aim.block ? 0 : this.aim.loft, block: this.aim.block };
+    const a: ShotAim = { az: this.aim.az, loft: this.aim.block ? 0 : this.aim.loft, block: this.aim.block, foot: this.foot === 'auto' ? undefined : this.foot };
     const ok = this.sim.swingAt(a);
     this.aim.block = false;
     return ok;
@@ -256,7 +304,7 @@ export class MiniCricketApp {
     const dtMs = t - this.last; this.last = t;
     const dt = Math.min(0.05, Math.max(0, dtMs / 1000));
     const props = this.p();
-    const running = !props.paused && !this.finished;
+    const running = !props.paused && !this.finished && !this.toss?.pending;
     if (running) {
       this.keyAxis(dt);
       const sim = this.sim;
@@ -373,6 +421,7 @@ export class MiniCricketApp {
       bowl: { type: this.sel.type, typeLabel: BOWL_LABEL[this.sel.type], pace: this.sel.pace, swing: this.sel.swing, field: this.sel.field, fieldLabel: FIELD_LABEL[this.sel.field], lenLabel: lenLabel(this.sel.len), ok: true },
       aim: { ...this.aim },
       meter: this.humanBowls() && sim.phase === 'runup' && !this.released ? Math.min(1, sim.phaseT / 1.05) : null,
+      toss: this.toss, foot: this.foot, card: this.showCard, sheet: this.showCard ? this.sheet() : null,
       shot: this.hud?.shot ?? null, banner: this.hud?.banner ?? null, prompt, tutorial: this.hud?.tutorial ?? true,
       announce: this.hud?.announce ?? '', quality: this.gov.level, personality: this.personality,
     };
