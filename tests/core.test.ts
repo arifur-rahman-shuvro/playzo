@@ -20,7 +20,7 @@ const fake = (over: Partial<GameManifest> = {}): GameManifest => ({
 
 describe('registry', () => {
   it('only contains games the owner has named, each with a valid manifest', () => {
-    assert.deepEqual(games.map((g) => g.slug), ['mini-ping-pong']);
+    assert.deepEqual(games.map((g) => g.slug), ['mini-ping-pong', 'mini-cricket']);
     for (const g of games) assert.deepEqual(validateManifest(g), []);
   });
   it('rejects AI mode without difficulties', () => {
