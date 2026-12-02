@@ -275,7 +275,7 @@ export class MatchSim {
     if (!(b.v.z * sgn > 0 || b.p.z * sgn > 0.05)) return;
     const tr = predict(b, 1.2);
     const kc = findContact(tr, c.index, Math.ceil(0.09 / STEP), HUMAN_REACH, this.alreadyBounced(c.index));
-    if (kc < 0 || kc * STEP > 0.3) return;
+    if (kc < 0 || kc * STEP > 0.42) return;
     const P = this.engine.paddles[c.index];
     const cp = tr.p[kc];
     const dist = Math.hypot(cp.x - P.pos.x, cp.z - P.pos.z);
@@ -312,7 +312,7 @@ export class MatchSim {
     const kc = serve ? findServeContact(tr, kMin, 0.3, 0.05) : findContact(tr, c.index, kMin, c.brain ? undefined : HUMAN_REACH, this.alreadyBounced(c.index));
     if (kc < 0) return;
     const lead = kc * STEP;
-    if (lead > 0.34) return; // wait until it is close
+    if (lead > (c.brain ? 0.34 : 0.44)) return; // wait until it is close
     const ball = { p: tr.p[kc], v: tr.v[kc], w: tr.w[kc] };
     const sol = solveStroke(ball, c.index, sw.type, sw.aim);
     // execution noise (human positioning/timing + difficulty)
@@ -324,7 +324,7 @@ export class MatchSim {
     if (lead < 0.14) err += 0.25;
     const g = () => gauss(this.rng);
     const cand = {
-      s: Math.max(1.2, sol.s * (1 + g() * 0.022 * err * 3)),
+      s: Math.max(1.2, sol.s * (1 + g() * 0.012 * err * 3)),
       phi: sol.phi + g() * 0.03 * err * 2,
       beta: sol.beta,
       psi: sol.psi + g() * 0.035 * err * 2,
@@ -383,7 +383,7 @@ export class MatchSim {
         // visible wind-up: a bump that is zero (with zero slope) at the moment of contact, so the hit itself is unchanged
         const back = c.index === 0 ? 1 : -1;
         const bg = (1 - u) * (1 - u) * u, bgd = (1 - u) * (1 - 3 * u);
-        const sc = st.type === 'serve' ? 0.9 : st.type === 'push' ? 1.3 : 1.7;
+        const sc = st.type === 'serve' ? 1.5 : st.type === 'push' ? 2.2 : 2.9; // wind-up size
         const lift = st.type === 'push' ? 0.5 : st.type === 'serve' ? 0.2 : -0.45;
         P.pos.z += back * sc * 0.55 * bg; P.pos.y += lift * 0.55 * bg;
         P.vel.z += back * sc * 0.55 * bgd / D; P.vel.y += lift * 0.55 * bgd / D;
@@ -392,14 +392,14 @@ export class MatchSim {
         const l = Math.hypot(P.n.x, P.n.y, P.n.z) || 1; P.n.x /= l; P.n.y /= l; P.n.z /= l;
         c.swingPhase = u * 0.5;
       } else {
-        const tt = t - st.D, tau = 0.06, e = Math.exp(-tt / tau);
+        const tt = t - st.D, tau = 0.1, e = Math.exp(-tt / tau);
         for (const k of ['x', 'y', 'z'] as const) {
           P.pos[k] = st.pc[k] + st.vp[k] * tau * (1 - e);
           P.vel[k] = st.vp[k] * e;
         }
         P.n = { ...st.n1 };
-        c.swingPhase = 0.5 + Math.min(0.5, tt / 0.2);
-        if (tt > 0.2) { c.stroke = null; c.swingPhase = 0; }
+        c.swingPhase = 0.5 + Math.min(0.5, tt / 0.3);
+        if (tt > 0.3) { c.stroke = null; c.swingPhase = 0; }
       }
       return;
     }

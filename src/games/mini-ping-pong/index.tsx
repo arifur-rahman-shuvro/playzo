@@ -107,6 +107,9 @@ export default function MiniPingPong(props: GameProps) {
           )}
 
           {/* Banner */}
+          {hud.shot && (
+            <div key={hud.shot.id} className="pointer-events-none absolute bottom-[18%] left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/55 px-3 py-1 text-xs font-medium text-white/90 backdrop-blur-sm motion-safe:animate-[ppshot_1.6s_ease-out_forwards] sm:text-sm">{hud.shot.text}</div>
+          )}
           {hud.banner && (
             <div key={hud.banner.id} className={`pointer-events-none absolute left-1/2 top-[34%] z-10 -translate-x-1/2 rounded-2xl border px-5 py-3 text-center backdrop-blur-sm motion-safe:animate-[ppfade_.25s_ease-out] ${TONE[hud.banner.tone]}`}>
               <div className="text-lg font-semibold sm:text-2xl">{hud.banner.title}</div>
@@ -140,7 +143,7 @@ export default function MiniPingPong(props: GameProps) {
           <div className="sr-only" aria-live="polite" role="status">{hud.announce}</div>
         </>
       )}
-      <style>{'@keyframes ppfade{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}'}</style>
+      <style>{'@keyframes ppshot{0%{opacity:0;transform:translate(-50%,6px)}12%{opacity:1;transform:translate(-50%,0)}70%{opacity:1}100%{opacity:0}}@keyframes ppfade{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}'}</style>
     </div>
   );
 }

@@ -81,3 +81,9 @@ Evidence-driven (instrumented simulations + real-browser runs), not guesses:
 6. **AI imperfection.** With the above, experts never missed (rallies of 100+ hits); added per-level mistake rates and occasional mis-timed swings. Verified ordering: expert>easy 12/12, expert>hard 12/12, hard>medium 11/12, medium>easy 11/12 (12 seeded games each).
 7. The visual ball is 1.4x (1.7x overhead) for readability; physics keeps the real 40 mm ball.
 Known: before the ball has bounced on your side your bat is a ghost (touching it would be a volley fault), so a ball can visibly pass through the bat in that moment - by design, but it can look like a bug.
+
+## Update: spin / sidespin / swing polish
+- Stroke solver now searches a side-brush angle (`gam`) so a sideways pointer flick produces real sidespin; Magnus curves the ball laterally (verified ~700–800 rpm sidespin, topspin up to ~3–4k rpm in sims).
+- Elevation + table-edge-margin penalties in the solver cut hit-and-fly-out shots; bigger wind-up/follow-through so the swing is visible.
+- New HUD shot label after each of your hits (e.g. "Topspin 2400 rpm · 41 km/h").
+- Not done yet: bat swing-trail ribbon, bolder ball markings. Real-device feel is untested.

@@ -102,7 +102,7 @@ export class InputManager {
   }
 
   /** Aim + power from the pointer's recent motion (or held keys). */
-  private aimFor(p: 0 | 1, keyX = 0): { x: number; z: number; maxSpeed: number } {
+  private aimFor(p: 0 | 1, keyX = 0): { x: number; z: number; maxSpeed: number; side: number } {
     const s = this.samples[p];
     let vx = 0, vz = 0;
     if (s.length >= 2) {
@@ -116,7 +116,9 @@ export class InputManager {
     const dir = p === 0 ? -1 : 1;
     const fwd = Math.max(0, vz * dir);
     const power = clamp(0.5 + fwd * 0.1, 0.3, 1);
-    return { x, z: dir * (0.7 + 0.55 * power), maxSpeed: 7 + 6 * power };
+    // moving the pointer sideways while swinging puts sidespin on the ball
+    const side = keyX ? keyX * 0.6 : clamp(vx / 2.2, -1, 1);
+    return { x, z: dir * (0.6 + 0.4 * power), maxSpeed: 7 + 6 * power, side: Math.abs(side) < 0.3 ? 0 : side };
   }
 
   private swing(p: 0 | 1, type: StrokeType, keyX = 0) {

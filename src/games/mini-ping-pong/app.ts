@@ -22,6 +22,8 @@ export interface HudState {
   quality: QualityLevel;
   announce: string;
   tutorial: boolean;
+  /** Short feedback after one of your shots, e.g. "Topspin · 3200 rpm · 41 km/h". */
+  shot: { text: string; id: number } | null;
 }
 
 const REASON: Record<string, string> = {
@@ -105,7 +107,7 @@ export class MiniPingPongApp {
     this.resizeObs.observe(this.o.host);
     this.hud = {
       score: [0, 0], games: [0, 0], gamesToWin: this.sim.config.gamesToWin, gameNo: 1, server: this.sim.rules.server, phase: 'serve',
-      prompt: null, banner: null, rally: 0, gamePoint: null, matchPoint: null, personality: this.personality, quality: this.gov.level,
+      prompt: null, banner: null, shot: null, rally: 0, gamePoint: null, matchPoint: null, personality: this.personality, quality: this.gov.level,
       announce: '', tutorial: true,
     };
     this.emit();
@@ -145,6 +147,24 @@ export class MiniPingPongApp {
     this.renderer.render(this.sim, dt, 1);
   }
 
+  private shotId = 0;
+  /** Tell the player what their shot did (spin type, rpm, speed): the ball is tiny, the spin must be readable. */
+  private shotFeedback(player: 0 | 1) {
+    const { v, w } = this.sim.engine.ball;
+    const hs = Math.hypot(v.x, v.z) || 1, dx = v.x / hs, dz = v.z / hs;
+    const top = w.z * dx * -1 + w.x * dz; // component about the axis perpendicular to the flight direction (y x d)
+    const side = w.y;
+    const rpm = (r: number) => Math.round((Math.abs(r) * 60) / (2 * Math.PI) / 100) * 100;
+    const parts: string[] = [];
+    if (rpm(top) >= 600) parts.push(`${top > 0 ? 'Topspin' : 'Backspin'} ${rpm(top)} rpm`);
+    if (rpm(side) >= 500) parts.push(`Sidespin ${rpm(side)} rpm`);
+    if (!parts.length) parts.push('Flat');
+    parts.push(`${Math.round(Math.hypot(v.x, v.y, v.z) * 3.6)} km/h`);
+    this.hud.shot = { text: parts.join(' · '), id: ++this.shotId };
+    this.emit();
+    void player;
+  }
+
   private banner(title: string, sub: string | undefined, tone: 'good' | 'bad' | 'neutral', ms: number) {
     this.hud.banner = { title, sub, tone, id: ++this.bannerId };
     this.bannerUntil = performance.now() + ms;
@@ -162,6 +182,7 @@ export class MiniPingPongApp {
           const b = sim.engine.ball.p;
           this.renderer.impact('hit', b.x, b.y, b.z, ev.speed);
           if (ev.speed > 9) this.hitStop = 0.035; // short hit-stop on hard shots
+          if (ev.player === 0 || mode === 'local') this.shotFeedback(ev.player);
           if (ev.player === 0 && ev.speed > 6) { try { navigator.vibrate?.(ev.speed > 11 ? 18 : 10); } catch { /* unsupported */ } }
           break;
         }
