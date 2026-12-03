@@ -44,15 +44,9 @@ const GL = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swifts
       }
     }, 16);
   });
-  // an automatic replay should appear after a wicket/boundary (replayOn default) — or force one after the first ball
-  await p.waitForFunction(() => window.__cricket.sim.inn.log.length >= 2 || window.__cricket.replay, null, { timeout: 120000 }).catch(() => {});
-  let sawAuto = await p.evaluate(() => !!document.querySelector('[data-testid=cricket-replay]'));
-  if (!sawAuto) {
-    // stop the bot between balls, force a replay of what was recorded
-    await p.evaluate(() => { const a = window.__cricket; window.__forced = a.startReplay('boundary'); });
-  }
-  const forced = await p.evaluate(() => window.__forced);
-  await p.waitForTimeout(600);
+  // an automatic replay (wicket/boundary) or, failing that, a forced one right after a ball has finished
+  await p.waitForFunction(() => { const a = window.__cricket; if (a.replay) { window.__auto = true; return true; } if (a.sim.phase === 'dead' && a.renderer.rec.length >= 20) { window.__forced = a.startReplay('boundary'); return true; } return false; }, null, { timeout: 150000 }).catch(() => {});
+  const sawAuto = await p.evaluate(() => !!window.__auto), forced = await p.evaluate(() => window.__forced);
   const shown = await p.evaluate(() => ({ badge: !!document.querySelector('[data-testid=cricket-replay]'), replaying: !!window.__cricket.replay }));
   check('instant replay plays (badge shown)', shown.badge && shown.replaying, JSON.stringify({ sawAuto, forced }));
   await p.screenshot({ path: '/tmp/r3_replay.png' });

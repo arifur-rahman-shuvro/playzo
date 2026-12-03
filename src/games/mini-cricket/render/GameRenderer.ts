@@ -75,8 +75,8 @@ export class GameRenderer {
     this.wickets = [buildWicket(-PITCH_HALF), buildWicket(PITCH_HALF)];
     scene.add(this.wickets[0].group, this.wickets[1].group);
     const kitF = KIT_B;
-    for (let i = 0; i < 11; i++) { const h = new Human(kitF); this.humans.push(h); scene.add(h.root); this.runPh.push(0); this.lastPos.push({ x: 0, z: 0 }); }
-    this.batter = new Human(KIT_A, { batter: true }); this.nonStriker = new Human(KIT_A, { batter: true }); this.umpire = new Human(KIT_UMP);
+    for (let i = 0; i < 11; i++) { const h = new Human(kitF, { variant: i + 1 }); this.humans.push(h); scene.add(h.root); this.runPh.push(0); this.lastPos.push({ x: 0, z: 0 }); }
+    this.batter = new Human(KIT_A, { batter: true, variant: 12 }); this.nonStriker = new Human(KIT_A, { batter: true, variant: 15 }); this.umpire = new Human(KIT_UMP, { variant: 17 });
     scene.add(this.batter.root, this.nonStriker.root, this.umpire.root);
     this.umpire.setPos(-1.9, -PITCH_HALF - 1.0, 0);
     onProgress(0.7);
@@ -340,7 +340,10 @@ export class GameRenderer {
     this.marker.scale.setScalar(1 + Math.sin(this.time * 6) * 0.08);
   }
 
+  /** Test hook: fixed camera for close-up screenshots. */
+  debugCam: { pos: [number, number, number]; look: [number, number, number]; fov: number } | null = null;
   private updateCamera(sim: MatchSim, dt: number, view: ViewState) {
+    if (this.debugCam) { const d = this.debugCam; this.camera.position.set(...d.pos); this.camera.lookAt(...d.look); if (this.camera.fov !== d.fov) { this.camera.fov = d.fov; this.camera.updateProjectionMatrix(); } return; }
     const portrait = this.camera.aspect < 1;
     const ball = sim.engine.ball.p;
     let pos: THREE.Vector3, look: THREE.Vector3, fov: number;

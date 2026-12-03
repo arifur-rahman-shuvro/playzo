@@ -7,7 +7,32 @@ export const KIT_UMP: Kit = { shirt: 0xf4f4f4, pants: 0x2a2a30, skin: 0xd8a47c, 
 
 const mat = (c: number, r = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0 });
 
-/** Stylised low-poly cricketer with a joint hierarchy that procedural animations drive. No real person or brand. */
+const SKINS = [0xc58c64, 0xe0ac84, 0x8d5a3b, 0xa8714a, 0xd9a37c, 0x6f4426, 0xb98260];
+const HAIRS = [0x15110e, 0x241a12, 0x0f0d0c, 0x3a2a1c, 0x1b1511];
+
+/** Shared smooth geometries (all players reuse them: cheap and consistent). */
+const G = (() => {
+  const cap = (r: number, len: number) => new THREE.CapsuleGeometry(r, len, 6, 12);
+  const torso = new THREE.LatheGeometry([[0.0, 0], [0.15, 0], [0.165, 0.08], [0.17, 0.22], [0.2, 0.4], [0.215, 0.5], [0.19, 0.58], [0.1, 0.63], [0.0, 0.64]].map(([x, y]) => new THREE.Vector2(x, y)), 20);
+  torso.scale(1.12, 1, 0.68);
+  const head = new THREE.SphereGeometry(0.105, 20, 16); head.scale(0.88, 1.12, 1.0);
+  const dome = new THREE.SphereGeometry(0.118, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55); dome.scale(0.92, 1.05, 1.05);
+  const hair = new THREE.SphereGeometry(0.112, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.62); hair.scale(0.9, 1.12, 1.02);
+  const shoe = new THREE.SphereGeometry(0.06, 12, 10); shoe.scale(0.95, 0.75, 2.1);
+  const hand = new THREE.SphereGeometry(0.045, 10, 8); hand.scale(0.85, 1.2, 0.8);
+  const pelvis = new THREE.SphereGeometry(0.14, 14, 10); pelvis.scale(1.25, 0.85, 0.85);
+  const blade = new THREE.CylinderGeometry(0.058, 0.058, 0.56, 12); blade.scale(1, 1, 0.42);
+  const pad = new THREE.CapsuleGeometry(0.07, 0.3, 4, 10); pad.scale(1, 1, 0.55);
+  return {
+    thigh: cap(0.085, 0.26), shin: cap(0.058, 0.26), upper: cap(0.047, 0.2), fore: cap(0.037, 0.19), sleeve: cap(0.054, 0.1),
+    torso, head, dome, hair, shoe, hand, pelvis, blade, pad,
+    neck: new THREE.CylinderGeometry(0.045, 0.055, 0.1, 10), nose: new THREE.ConeGeometry(0.018, 0.04, 8), ear: new THREE.SphereGeometry(0.02, 8, 6),
+    eye: new THREE.SphereGeometry(0.014, 8, 6), brim: new THREE.CylinderGeometry(0.11, 0.12, 0.012, 14, 1, false, -Math.PI * 0.5, Math.PI), grillBar: new THREE.CylinderGeometry(0.004, 0.004, 0.19, 5),
+    handle: new THREE.CylinderGeometry(0.019, 0.019, 0.32, 8), thumb: new THREE.SphereGeometry(0.016, 6, 5),
+  };
+})();
+
+/** Smooth, organic cricketer (capsule limbs, lathed torso, face with nose/ears/eyes, hair, shoes) with a joint hierarchy that procedural animations drive. No real person or brand. */
 export class Human {
   root = new THREE.Group();
   hips = new THREE.Group();
@@ -21,64 +46,76 @@ export class Human {
   private capMat: THREE.MeshStandardMaterial | null = null;
   private phase = Math.random() * 6;
 
-  constructor(kit: Kit, opts: { batter?: boolean; scale?: number } = {}) {
-    const s = opts.scale ?? 1;
+  constructor(kit: Kit, opts: { batter?: boolean; scale?: number; variant?: number } = {}) {
+    const v = opts.variant ?? Math.floor(Math.random() * 100);
+    const s = (opts.scale ?? 1) * (0.97 + ((v * 37) % 11) / 11 * 0.08);
     this.root.scale.setScalar(s);
-    this.shirtMat = mat(kit.shirt, 0.7);
-    const pants = mat(kit.pants, 0.85), skin = mat(kit.skin, 0.6), cap = mat(kit.cap, 0.7);
+    const skinC = opts.variant === undefined ? kit.skin : SKINS[v % SKINS.length];
+    this.shirtMat = mat(kit.shirt, 0.65);
+    const pantsC = opts.batter || kit === KIT_UMP ? kit.pants : kit.pants;
+    const pants = mat(pantsC, 0.8), skin = mat(skinC, 0.55), cap = mat(kit.cap, 0.7), hairM = mat(HAIRS[v % HAIRS.length], 0.85);
     this.capMat = cap;
+    const dark = mat(0x23252c, 0.8), white = mat(0xf6f6f8, 0.5);
+    const mk = (g: THREE.BufferGeometry, m: THREE.Material, p: [number, number, number], parent: THREE.Object3D, r?: [number, number, number]) => { const o = new THREE.Mesh(g, m); o.position.set(...p); if (r) o.rotation.set(...r); o.castShadow = true; parent.add(o); return o; };
     this.hips.position.y = 0.95;
     this.root.add(this.hips);
-    const mk = (g: THREE.BufferGeometry, m: THREE.Material, p: [number, number, number], parent: THREE.Object3D) => { const o = new THREE.Mesh(g, m); o.position.set(...p); o.castShadow = true; parent.add(o); return o; };
-    // legs: pivot at hip
-    for (const [leg, x] of [[this.legL, -0.1], [this.legR, 0.1]] as const) {
+    mk(G.pelvis, pants, [0, 0.0, 0], this.hips);
+    // legs (pivot at the hip): thigh, knee group with shin, sock, shoe
+    for (const [leg, x] of [[this.legL, -0.095], [this.legR, 0.095]] as const) {
       leg.position.set(x, 0, 0); this.hips.add(leg);
-      mk(new THREE.CylinderGeometry(0.075, 0.06, 0.92, 8), pants, [0, -0.46, 0], leg);
-      mk(new THREE.BoxGeometry(0.115, 0.08, 0.26), mat(0xf4f4f4, 0.55), [0, -0.93, 0.05], leg);
-      mk(new THREE.BoxGeometry(0.12, 0.025, 0.27), mat(0x2a2a30, 0.9), [0, -0.975, 0.05], leg);
+      mk(G.thigh, pants, [0, -0.23, 0], leg);
+      const knee = new THREE.Group(); knee.position.set(0, -0.46, 0); knee.rotation.x = 0.04; leg.add(knee);
+      mk(G.shin, pants, [0, -0.2, 0], knee);
+      mk(new THREE.CylinderGeometry(0.047, 0.05, 0.09, 8), opts.batter ? white : mat(0xeeeeee, 0.9), [0, -0.4, 0], knee); // sock / ankle
+      mk(G.shoe, opts.batter ? white : mat(0xf2f2f4, 0.5), [0, -0.455, 0.07], knee);
+      mk(new THREE.BoxGeometry(0.11, 0.018, 0.27), dark, [0, -0.482, 0.075], knee); // sole
+      if (opts.batter) { const pd = mk(G.pad, white, [0, -0.2, 0.05], knee); this.pads.push(pd); mk(new THREE.SphereGeometry(0.06, 8, 6), white, [0, -0.02, 0.06], knee); }
     }
-    this.hips.add(this.torso);
-    this.torso.position.y = 0.05;
-    mk(new THREE.CylinderGeometry(0.17, 0.2, 0.6, 10), this.shirtMat, [0, 0.3, 0], this.torso);
-    mk(new THREE.BoxGeometry(0.5, 0.13, 0.22), this.shirtMat, [0, 0.55, 0], this.torso); // shoulders
-    mk(new THREE.CylinderGeometry(0.205, 0.205, 0.05, 10), mat(0x24262e, 0.8), [0, 0.04, 0], this.torso); // belt
-    mk(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 10), mat(kit.cap, 0.6), [0, 0.26, 0], this.torso); // chest band in team accent
-    mk(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 8), skin, [0, 0.64, 0], this.torso); // neck
-    this.head = mk(new THREE.SphereGeometry(0.11, 14, 12), skin, [0, 0.74, 0], this.torso);
-    mk(new THREE.SphereGeometry(0.02, 6, 5), mat(0x222222, 0.5), [-0.04, 0.755, 0.1], this.torso); // eyes
-    mk(new THREE.SphereGeometry(0.02, 6, 5), mat(0x222222, 0.5), [0.04, 0.755, 0.1], this.torso);
+    // torso: lathed chest/waist, shoulders, collar, neck, head
+    this.hips.add(this.torso); this.torso.position.y = 0.04;
+    mk(G.torso, this.shirtMat, [0, 0, 0], this.torso);
+    mk(new THREE.CylinderGeometry(0.19, 0.19, 0.045, 14), dark, [0, 0.02, 0], this.torso).scale.set(1.1, 1, 0.7); // belt
+    mk(new THREE.TorusGeometry(0.07, 0.014, 6, 14), cap, [0, 0.61, 0.0], this.torso, [Math.PI / 2, 0, 0]); // collar in team accent
+    mk(G.neck, skin, [0, 0.66, 0], this.torso);
+    this.head = mk(G.head, skin, [0, 0.77, 0.01], this.torso);
+    mk(G.nose, skin, [0, 0.765, 0.105], this.torso, [Math.PI / 2, 0, 0]);
+    mk(G.ear, skin, [-0.095, 0.765, 0], this.torso); mk(G.ear, skin, [0.095, 0.765, 0], this.torso);
+    mk(G.eye, mat(0x16110d, 0.4), [-0.037, 0.79, 0.093], this.torso); mk(G.eye, mat(0x16110d, 0.4), [0.037, 0.79, 0.093], this.torso);
+    mk(new THREE.BoxGeometry(0.03, 0.006, 0.01), hairM, [-0.037, 0.808, 0.095], this.torso); mk(new THREE.BoxGeometry(0.03, 0.006, 0.01), hairM, [0.037, 0.808, 0.095], this.torso); // brows
     if (opts.batter) {
-      const h = mk(new THREE.SphereGeometry(0.135, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), mat(0x1c2a5a, 0.4), [0, 0.74, 0], this.torso);
-      h.rotation.x = -0.05;
-      mk(new THREE.BoxGeometry(0.2, 0.012, 0.04), mat(0x9a9aae, 0.3), [0, 0.7, 0.125], this.torso); // grille bars
-      mk(new THREE.BoxGeometry(0.2, 0.012, 0.04), mat(0x9a9aae, 0.3), [0, 0.67, 0.125], this.torso);
-      mk(new THREE.BoxGeometry(0.2, 0.012, 0.04), mat(0x9a9aae, 0.3), [0, 0.64, 0.12], this.torso);
-      mk(new THREE.BoxGeometry(0.17, 0.02, 0.08), mat(0x1c2a5a, 0.4), [0, 0.8, 0.12], this.torso); // peak
+      const helm = mat(0x1c2a5a, 0.35);
+      mk(G.dome, helm, [0, 0.775, 0.005], this.torso).rotation.x = -0.1;
+      mk(G.brim, helm, [0, 0.83, 0.1], this.torso, [0.18, 0, 0]);
+      for (let i = 0; i < 3; i++) mk(G.grillBar, mat(0xa0a0b4, 0.3), [0, 0.7 + i * 0.03, 0.115 - Math.abs(i - 1) * 0.0], this.torso, [0, 0, Math.PI / 2]);
+      mk(new THREE.BoxGeometry(0.012, 0.1, 0.012), mat(0xa0a0b4, 0.3), [-0.095, 0.7, 0.1], this.torso); mk(new THREE.BoxGeometry(0.012, 0.1, 0.012), mat(0xa0a0b4, 0.3), [0.095, 0.7, 0.1], this.torso);
+    } else if (kit === KIT_UMP) {
+      mk(G.hair, hairM, [0, 0.775, -0.012], this.torso);
+      const hat = mk(G.dome, cap, [0, 0.8, 0], this.torso); hat.scale.set(1.15, 0.7, 1.15); mk(G.brim, cap, [0, 0.8, 0.07], this.torso, [0.05, 0, 0]).scale.set(1.5, 1, 1.5);
     } else {
-      mk(new THREE.SphereGeometry(0.114, 12, 8, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.6), mat(0x1a1410, 0.9), [0, 0.74, -0.015], this.torso); // hair
-      mk(new THREE.SphereGeometry(0.118, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), cap, [0, 0.76, 0], this.torso);
-      mk(new THREE.BoxGeometry(0.14, 0.015, 0.1), cap, [0, 0.74, 0.12], this.torso);
+      mk(G.hair, hairM, [0, 0.775, -0.012], this.torso);
+      mk(G.dome, cap, [0, 0.8, 0.0], this.torso).scale.set(1, 0.72, 1.02);
+      mk(G.brim, cap, [0, 0.79, 0.085], this.torso, [0.12, 0, 0]).scale.set(1.05, 1, 1.25);
     }
-    for (const [arm, x] of [[this.armL, -0.23], [this.armR, 0.23]] as const) {
+    // arms (pivot at the shoulder): shoulder ball, short sleeve, upper arm, forearm with slight bend, hand
+    for (const [arm, x, sd] of [[this.armL, -0.245, -1], [this.armR, 0.245, 1]] as const) {
       arm.position.set(x, 0.55, 0); this.torso.add(arm);
-      mk(new THREE.CylinderGeometry(0.05, 0.04, 0.55, 8), this.shirtMat, [0, -0.27, 0], arm);
-      mk(new THREE.SphereGeometry(0.052, 8, 6), opts.batter ? mat(0xf2f2f2, 0.6) : skin, [0, -0.57, 0], arm);
-      mk(new THREE.CylinderGeometry(0.048, 0.048, 0.07, 8), mat(0xf4f4f4, 0.7), [0, -0.5, 0], arm); // wrist band
-      mk(new THREE.SphereGeometry(0.055, 8, 6), this.shirtMat, [0, 0, 0], arm); // shoulder joint
+      mk(new THREE.SphereGeometry(0.06, 10, 8), this.shirtMat, [0, 0, 0], arm);
+      mk(G.upper, skin, [0, -0.14, 0], arm);
+      mk(G.sleeve, this.shirtMat, [0, -0.07, 0], arm);
+      const fore = new THREE.Group(); fore.position.set(0, -0.28, 0); fore.rotation.x = -0.18; arm.add(fore);
+      mk(G.fore, skin, [0, -0.13, 0], fore);
+      mk(G.hand, opts.batter ? white : skin, [0, -0.3, 0.01], fore);
+      mk(G.thumb, opts.batter ? white : skin, [sd * -0.03, -0.28, 0.03], fore);
+      if (opts.batter) mk(new THREE.CylinderGeometry(0.04, 0.045, 0.06, 8), white, [0, -0.25, 0], fore); // glove cuff
     }
     if (opts.batter) {
-      for (const leg of [this.legL, this.legR]) {
-        const p = mk(new THREE.BoxGeometry(0.17, 0.5, 0.14), mat(0xf6f6f6, 0.5), [0, -0.55, 0.02], leg);
-        this.pads.push(p);
-      }
       this.bat = new THREE.Group();
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.55, 0.045), mat(0xe2c288, 0.55));
-      const spine = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 0.03), mat(0xd1a96a, 0.55)); spine.position.set(0, -0.52, -0.03); this.bat.add(spine);
-      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.2, 6), mat(0x2a8a5a, 0.8)); grip.position.y = -0.06; this.bat.add(grip);
-      blade.position.y = -0.52; blade.castShadow = true;
-      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.3, 6), mat(0x222222, 0.7));
-      handle.position.y = -0.12;
-      this.bat.add(blade, handle);
+      const blade = new THREE.Mesh(G.blade, mat(0xe6c78d, 0.5)); blade.position.y = -0.54; blade.castShadow = true;
+      const spine = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.4, 0.03), mat(0xd1a96a, 0.55)); spine.position.set(0, -0.5, -0.025);
+      const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.058, 0.08, 10), mat(0xe6c78d, 0.5)); shoulder.position.y -= 0.22; shoulder.scale.z = 0.5;
+      const handle = new THREE.Mesh(G.handle, mat(0x8a5a2a, 0.6)); handle.position.y = -0.04;
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.18, 8), mat(0x2a8a5a, 0.85)); grip.position.y = 0.01;
+      this.bat.add(blade, spine, shoulder, handle, grip);
       this.bat.position.set(0.08, 1.0, 0.38);
       this.bat.scale.setScalar(1.25);
       this.root.add(this.bat);
