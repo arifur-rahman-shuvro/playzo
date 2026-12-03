@@ -185,6 +185,57 @@ describeX('cricket: match rules', () => {
   });
 });
 
+describeX('cricket: manual run calls', () => {
+  const play = (call: boolean, seed: number) => {
+    const sim = new MatchSim({ overs: 2, wickets: 5 }, 0, seed); sim.manualRuns = true; sim.setField('balanced');
+    let g = 0; while (!sim.canBowl() && g++ < 1e5) sim.update(1 / 60);
+    sim.bowl({ type: 'medium', x: 0.3, len: 5, pace: 0.3, swing: 0 });
+    let swung = false, called = false; const evs: string[] = []; g = 0;
+    while (sim.phase !== 'dead' && sim.phase !== 'ready' && g++ < 2e5) {
+      if (sim.phase === 'flight' && !swung && sim.predictIdeal() - sim.time <= 0.12) { sim.swingAt({ az: 1.1, loft: 0, block: true }, 0); swung = true; }
+      if (sim.phase === 'play' && call && !called) called = sim.callRun();
+      sim.update(1 / 240); for (const e of sim.events.splice(0)) evs.push(e.type + (e.type === 'wicket' ? ':' + e.how : ''));
+    }
+    return { sim, evs };
+  };
+  itX('without a call the batters stay put: a dot ball', () => {
+    const { sim } = play(false, 31);
+    assert.equal(sim.inn.log[0]?.runs ?? 0, 0);
+  });
+  itX('calling run on a soft push scores a run or ends in a run-out, never both', () => {
+    let scored = 0, outs = 0;
+    for (let s = 40; s < 52; s++) { const { sim, evs } = play(true, s); const r = sim.inn.log[0]; if (!r) continue; if (r.wicket === 'runout') { outs++; assert.equal(r.runs, 0); } else if (r.runs >= 1) { scored++; assert.ok(evs.includes('run')); } }
+    assert.ok(scored >= 3, `scored ${scored}`); assert.ok(scored + outs >= 8);
+  });
+});
+
+describeX('cricket: human fielding control', () => {
+  const field = (seed: number, steer: boolean) => {
+    const sim = new MatchSim({ overs: 2, wickets: 5 }, 0, seed); sim.humanField = true; sim.setField('balanced');
+    let g = 0; while (!sim.canBowl() && g++ < 1e5) sim.update(1 / 60);
+    sim.bowl({ type: 'medium', x: 0.3, len: 5, pace: 0.3, swing: 0 });
+    let swung = false, human = 0, threw = 0; g = 0;
+    while (sim.phase !== 'dead' && sim.phase !== 'ready' && g++ < 4e5) {
+      if (sim.phase === 'flight' && !swung && sim.predictIdeal() - sim.time <= 0.12) { sim.swingAt({ az: 1.1, loft: 0, block: false }, 0); swung = true; }
+      if (sim.phase === 'play' && sim.ctl !== null) {
+        const b = sim.engine.ball.p;
+        if (steer) { sim.setCtlTarget(b.x, b.z); if (Math.hypot(b.x - sim.fielders[sim.ctl].x, b.z - sim.fielders[sim.ctl].z) < 1.6) sim.dive(); }
+        if (sim.commandThrow(1)) threw++;
+      }
+      sim.update(1 / 240); for (const e of sim.events.splice(0)) if (e.type === 'fielded' && sim.ctl === e.by) human++;
+    }
+    return { sim, human, threw, g };
+  };
+  itX('the controlled fielder can collect the ball and throw; play never gets stuck', () => {
+    let human = 0, threw = 0;
+    for (let s = 60; s < 76; s++) { const r = field(s, true); assert.ok(r.g < 4e5, `seed ${s} stuck`); human += r.human; threw += r.threw; }
+    assert.ok(human >= 1, `human pickups ${human}`); assert.ok(threw >= 1);
+  });
+  itX('if nobody steers, the ball still resolves (auto play) and a throw is made automatically', () => {
+    for (let s = 80; s < 90; s++) { const r = field(s, false); assert.ok(r.g < 4e5, `seed ${s} stuck`); }
+  });
+});
+
 describeX('cricket: AI balance (statistical)', () => {
   itX('batting skill orders scoring; extras stay low; all dismissal types are possible', () => {
     const avg = (d: 'easy' | 'expert') => { let r = 0, b = 0, ext = 0, leg = 0, wk = 0; for (let i = 0; i < 10; i++) { const m = aiMatch(d, 'medium', 300 + i, 5, 5); r += m.runs[0]; b += m.balls[0]; ext += m.ext; leg += m.legal; wk += m.wk[0] + m.wk[1]; } return { rpo: (r / b) * 6, ext: ext / (ext + leg), wk }; };

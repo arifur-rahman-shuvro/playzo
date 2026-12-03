@@ -6,7 +6,7 @@ import {
 import { Engine, type PhysEvent } from './engine';
 import { makeDelivery, type Delivery, type DeliverySpec, RELEASE_Y, RELEASE_Z } from './bowling';
 import { homePositions, type FieldPreset } from './field';
-import { FIELD_SKILL, resolvePlay, simulatePath, type Fielder, type Play } from './play';
+import { FIELD_SKILL, planRuns, resolvePlay, simulatePath, type Fielder, type Play } from './play';
 import { mulberry32, type Rng } from './rng';
 
 export interface MatchConfig { overs: number; wickets: number }
@@ -48,6 +48,7 @@ export type SimEvent =
 
 export interface Swing { t0: number; tArrive: number; aim: ShotAim; tau: number; done: boolean; contact: Contact | null; air: boolean }
 
+const HUMAN_FIELD = { ...FIELD_SKILL.medium, speed: 7.0, react: 0.05, catchP: 0.8, acc: 0.6 };
 const RUNUP_T = 1.05;
 const DEAD_T = 1.7;
 const BREAK_T = 3.2;
@@ -99,6 +100,18 @@ export class MatchSim {
   private shotOffered = false;
   private throwDone = false;
   private runsAnnounced = 0;
+  /** True when the human batter calls the runs (Space = run, X = stay/return) instead of the automatic run logic. */
+  manualRuns = false;
+  /** True when the human is the fielding side (vs AI) and steers one fielder per ball. */
+  humanField = false;
+  ctl: number | null = null;
+  ctlTarget: { x: number; z: number } | null = null;
+  private diveUntil = -1;
+  private awaitingThrow = false;
+  private awaitT0 = 0;
+  private diveCool = 0;
+  manualRuns0 = false;
+  man = { state: 'idle' as 'idle' | 'run' | 'back', k: 0, t0: 0, queued: false, backT0: 0, backDur: 0, p0: 0 };
   private runOutDone = false;
   private fieldedDone = false;
   private ropeDone = false;
@@ -342,10 +355,113 @@ export class MatchSim {
   private startPlay() {
     const path = simulatePath(this.engine, 12);
     const skill = FIELD_SKILL[this.fieldDifficulty];
-    this.play = resolvePlay(path, this.fielders, skill, this.rng, { freeHit: this.freeHit, batterRisk: this.batterRisk });
+    this.play = resolvePlay(path, this.fielders, skill, this.rng, { freeHit: this.freeHit, batterRisk: this.batterRisk, manual: this.manualRuns });
+    this.man = { state: 'idle', k: 0, t0: 0, queued: false, backT0: 0, backDur: 0, p0: 0 };
+    this.ctl = this.humanField && this.play.outcome !== 'boundary' && this.play.outcome !== 'bowled' ? this.play.fielder : null;
+    this.ctlTarget = null; this.awaitingThrow = false; this.diveUntil = -1;
     this.playT = 0; this.phase = 'play'; this.phaseT = 0; this.heldBy = null;
     this.throwDone = false;
     this.bowlRecord.legal = this.bowlRecord.legal; // wides cannot be hit
+  }
+
+  private get manual(): boolean { return this.manualRuns && !!this.play && this.play.outcome === 'runs'; }
+  private manProgress(): number { return Math.max(0, Math.min(1, (this.playT - this.man.t0) / RUN_T)); }
+
+  // ---- human fielding ------------------------------------------------------------------------------------------
+  get holding(): boolean { return this.awaitingThrow; }
+  setCtlTarget(x: number, z: number) { if (this.ctl !== null) this.ctlTarget = { x, z }; }
+  dive(): boolean { if (this.ctl === null || this.phase !== 'play' || this.playT < this.diveCool) return false; this.diveUntil = this.playT + 0.55; this.diveCool = this.playT + 1.4; return true; }
+  cycleCtl() {
+    if (this.phase !== 'play' || this.fieldedDone) return;
+    const b = this.engine.ball.p;
+    const order = this.fielders.filter((f) => f.id !== this.ctl).sort((a, c) => Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z));
+    if (order.length) { this.ctl = order[0].id; this.ctlTarget = null; }
+  }
+  /** The fielder holding the ball throws to the bowler's end (0) or the keeper's end (1). */
+  commandThrow(end: 0 | 1): boolean {
+    if (!this.awaitingThrow || !this.play || this.ctl === null) return false;
+    this.doThrow(end); return true;
+  }
+  private doThrow(end: 0 | 1) {
+    const p = this.play!; const skill = HUMAN_FIELD;
+    this.awaitingThrow = false;
+    // the dangerous end is where the batters are heading; throwing there gives the usual run-out chance, the other end cannot run anyone out
+    const danger = Math.hypot(p.collectPos.x, p.collectPos.z - PITCH_HALF) < Math.hypot(p.collectPos.x, p.collectPos.z + PITCH_HALF) ? 1 : 0;
+    planRuns(p, skill, this.rng, { batterRisk: this.batterRisk, manual: this.manual, releaseDelay: this.playT - p.tCollect + 0.12, throwTo: end });
+    if (p.throw && end !== danger && p.outcome === 'runout') { p.outcome = 'runs'; p.runs = Math.max(0, p.runDone.length); p.tRunOut = null; p.runOutBatter = null; p.throw.hits = false; }
+    this.throwDone = false;
+  }
+  private stepHumanField(p: Play, t: number) {
+    const f = this.fielders[this.ctl!];
+    const b = this.engine.ball;
+    if (this.awaitingThrow) { if (t - this.awaitT0 > 1.2) this.doThrow(Math.hypot(f.x, f.z - PITCH_HALF) < Math.hypot(f.x, f.z + PITCH_HALF) ? 1 : 0); return; }
+    if (this.fieldedDone || this.heldBy !== null) return;
+    if (p.outcome !== 'runs' && p.outcome !== 'caught') return;
+    const diving = t < this.diveUntil;
+    const R = diving ? 1.7 : 0.85;
+    const d = Math.hypot(b.p.x - f.x, b.p.z - f.z);
+    if (d > R) return;
+    const air = this.engine.bounces === 0 && b.p.y >= 0.35 && b.p.y <= 2.4 && t > 0.05;
+    const low = b.p.y <= 0.7 && Math.hypot(b.v.x, b.v.z) < 36;
+    if (!air && !low) return;
+    if (air) {
+      const sp = Math.hypot(b.v.x, b.v.y, b.v.z);
+      const pc = Math.max(0.3, HUMAN_FIELD.catchP - 0.2 * Math.max(0, sp / 30 - 0.5) - (diving ? 0.1 : 0));
+      if (this.rng() > pc) { b.v.x *= 0.2; b.v.y = Math.min(b.v.y, 0) * 0.2; b.v.z *= 0.2; this.emit({ type: 'bounce', surface: 'grass', speed: 5, n: 1 }); return; }
+    }
+    // collected by the human-steered fielder
+    this.fieldedDone = true; this.heldBy = f.id; p.fielder = f.id; p.tCollect = t; p.collectPos = { x: f.x, y: Math.max(0.3, b.p.y), z: f.z };
+    if (air) {
+      p.outcome = 'caught'; p.caughtBy = f.id; this.emit({ type: 'caught', by: f.id }); if (!this.freeHit) this.wicket('caught');
+      p.throw = null; p.tEnd = t + 1.4; return;
+    }
+    if (p.outcome === 'caught') p.outcome = 'runs';
+    this.emit({ type: 'fielded', by: f.id });
+    p.throw = null; p.tEnd = Infinity; this.awaitingThrow = true; this.awaitT0 = t;
+  }
+
+  /** Human batter: take (or add) a run. */
+  callRun(): boolean {
+    if (this.phase !== 'play' || !this.manual) return false;
+    const m = this.man;
+    if (m.state === 'idle') { if (m.k >= 6) return false; m.state = 'run'; m.t0 = this.playT + (m.k === 0 ? RUN_REACT : 0.15); return true; }
+    if (m.state === 'run' && this.manProgress() > 0.55) { m.queued = true; return true; }
+    return false;
+  }
+  /** Human batter: stay in the crease / turn back (only possible in the first half of a run). */
+  callStay(): boolean {
+    if (this.phase !== 'play' || !this.manual) return false;
+    const m = this.man;
+    m.queued = false;
+    if (m.state !== 'run') return false;
+    const p = this.manProgress();
+    if (p <= 0) { m.state = 'idle'; return true; }
+    if (p < 0.5) { m.state = 'back'; m.backT0 = this.playT; m.backDur = Math.max(0.2, p * RUN_T); m.p0 = p; return true; }
+    return false;
+  }
+
+  private stepManualRuns(p: Play, t: number) {
+    const m = this.man;
+    if (m.state === 'run' && t >= m.t0 + RUN_T) {
+      m.k++; this.emit({ type: 'run', n: m.k });
+      if (m.queued && m.k < 6) { m.queued = false; m.t0 = t; } else { m.queued = false; m.state = 'idle'; }
+    } else if (m.state === 'back' && t >= m.backT0 + m.backDur) m.state = 'idle';
+    // runner positions
+    let frac = 0;
+    if (m.state === 'run') frac = this.manProgress();
+    else if (m.state === 'back') frac = m.p0 * (1 - (t - m.backT0) / m.backDur);
+    const ease = frac * frac * (3 - 2 * frac);
+    const place = (start: number) => { const from = m.k % 2 === 0 ? start : -start; return from + (-from - from) * ease; };
+    this.runners[0].z = place(BAT_CREASE_Z); this.runners[1].z = place(BOWL_CREASE_Z);
+    // the throw reaches the stumps: a batter caught between the creases is out if it hits
+    if (p.throw && !this.runOutDone && t >= p.throw.tArrive && m.state !== 'idle' && frac > 0.02 && frac < 0.98) {
+      this.runOutDone = true;
+      const skill = FIELD_SKILL[this.fieldDifficulty];
+      if (this.rng() < skill.acc) {
+        p.outcome = 'runout'; p.runs = m.k; p.runOutBatter = m.k % 2 === 0 ? 0 : 1; p.tRunOut = t;
+        this.emit({ type: 'stumps' }); this.wicket('runout');
+      }
+    }
   }
 
   private stepPlay() {
@@ -354,7 +470,8 @@ export class MatchSim {
     this.playT += STEP;
     const t = this.playT;
     this.moveFielders(p, t);
-    this.moveRunners(p, t);
+    if (this.ctl !== null && this.humanField) this.stepHumanField(p, t);
+    if (this.manual) this.stepManualRuns(p, t); else this.moveRunners(p, t);
     if (this.heldBy === null) { e.step(STEP); for (const ev of e.events.splice(0)) if (ev.type === 'bounce') this.emit({ type: 'bounce', surface: ev.surface, speed: ev.speed, n: ev.n }); }
     else { const f = this.fielders[this.heldBy]; e.ball.p = { x: f.x, y: 1.2, z: f.z }; e.ball.v = { x: 0, y: 0, z: 0 }; }
     // boundary
@@ -381,7 +498,7 @@ export class MatchSim {
     while (this.runsAnnounced < p.runDone.length && t >= p.runDone[this.runsAnnounced]) { this.runsAnnounced++; this.emit({ type: 'run', n: this.runsAnnounced }); }
     // run out
     if (p.outcome === 'runout' && !this.runOutDone && p.tRunOut !== null && t >= p.tRunOut) { this.runOutDone = true; this.emit({ type: 'stumps' }); this.wicket('runout'); }
-    if (t >= p.tEnd) this.finishBall();
+    if (t >= p.tEnd && (!this.manual || this.man.state === 'idle')) { if (this.manual) p.runs = this.man.k; this.finishBall(); }
   }
 
   private moveFielders(p: Play, t: number) {
@@ -391,6 +508,15 @@ export class MatchSim {
       if (c.id === p.fielder) { tx = p.collectPos.x; tz = p.collectPos.z; }
       else if (t > 0.3 && p.outcome !== 'boundary') { // others drift towards the ball
         const b = this.engine.ball.p; tx = f.x + (b.x - f.x) * 0.25; tz = f.z + (b.z - f.z) * 0.25;
+      }
+      if (this.humanField && c.id === this.ctl && this.heldBy !== c.id) {
+        const tg = this.ctlTarget;
+        if (tg) {
+          const dx2 = tg.x - f.x, dz2 = tg.z - f.z, d2 = Math.hypot(dx2, dz2);
+          const sp = HUMAN_FIELD.speed * (t < this.diveUntil ? 1.35 : 1) * STEP;
+          if (d2 > 0.05) { const s2 = Math.min(d2, sp); f.x += (dx2 / d2) * s2; f.z += (dz2 / d2) * s2; }
+          continue;
+        }
       }
       if (c.id === p.fielder && this.heldBy === c.id) continue; // collected: stand still
       if (t < c.react) continue;

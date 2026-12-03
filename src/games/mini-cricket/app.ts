@@ -170,8 +170,10 @@ export class MiniCricketApp {
       const humanBat = sim.battingTeam === 0;
       sim.fieldDifficulty = humanBat ? this.difficulty : 'medium';
       sim.assist = ASSIST[this.difficulty];
+      sim.manualRuns = humanBat;
+      sim.humanField = !humanBat;
       sim.batterRisk = humanBat ? 0.28 : 0.38;
-    } else { sim.fieldDifficulty = 'medium'; sim.assist = 0.3; sim.batterRisk = 0.3; }
+    } else { sim.fieldDifficulty = 'medium'; sim.assist = 0.3; sim.batterRisk = 0.3; sim.manualRuns = true; sim.humanField = false; }
   }
 
   // ------------------------------------------------------------------ input
@@ -193,6 +195,7 @@ export class MiniCricketApp {
     const rc = this.o.host.getBoundingClientRect();
     const nx = (e.clientX - rc.left) / rc.width, ny = (e.clientY - rc.top) / rc.height;
     const sim = this.sim;
+    if (down && sim.phase === 'play' && this.humanBats() && !(this.mode === 'local' && false)) { sim.callRun(); return; }
     const batting = this.humanBats() && (sim.phase === 'runup' || sim.phase === 'flight' || sim.phase === 'ready');
     const bowling = this.humanBowls() && this.mode === 'ai';
     if (batting && (this.mode === 'local' || !bowling || !this.humanBowls())) {
@@ -202,6 +205,12 @@ export class MiniCricketApp {
         this.aim.block = e.button === 2 || e.shiftKey;
         this.doSwing();
       }
+      return;
+    }
+    if (bowling && sim.phase === 'play' && sim.humanField) {
+      const g = this.renderer.groundAt(e.clientX, e.clientY);
+      if (g) sim.setCtlTarget(g.x, g.z);
+      if (down && sim.ctl !== null) sim.dive();
       return;
     }
     if (bowling) {
@@ -220,6 +229,14 @@ export class MiniCricketApp {
     this.keys.add(e.code);
     const local = this.mode === 'local';
     const sim = this.sim;
+    if (sim.phase === 'play' && this.humanBats()) { if (e.code === 'Space') sim.callRun(); if (e.code === 'KeyX' || e.code === 'KeyS') sim.callStay(); }
+    if (sim.phase === 'play' && sim.humanField) {
+      if (e.code === 'KeyC') this.cycleFielder();
+      if (e.code === 'Space') sim.dive();
+      if (e.code === 'KeyQ') sim.commandThrow(0);
+      if (e.code === 'KeyE') sim.commandThrow(1);
+      return;
+    }
     if (e.code === 'Space') { if (this.humanBats() && (sim.phase === 'runup' || sim.phase === 'flight')) { this.aim.block = e.shiftKey; this.doSwing(); } else if (this.humanBowls() && !local) this.bowlPress(); }
     if (e.code === 'Enter' && local && this.humanBowls()) this.bowlPress();
     if (e.code === 'Tab') { e.preventDefault(); this.toggleCard(); }
@@ -261,6 +278,11 @@ export class MiniCricketApp {
   setPace(p: number) { this.sel.pace = clamp(p, 0, 1); }
   setSwing(s: number) { this.sel.swing = clamp(s, -1, 1); }
   setAimTarget(x: number, len: number) { this.sel.x = clamp(x, -1.6, 1.8); this.sel.len = clamp(len, 0.8, 10.8); }
+  cycleFielder() { this.sim.cycleCtl(); }
+  fieldDive() { return this.sim.dive(); }
+  fieldThrow(end: 0 | 1) { return this.sim.commandThrow(end); }
+  callRun() { return this.sim.callRun(); }
+  callStay() { return this.sim.callStay(); }
   blockNow() { this.aim.block = true; this.aim.loft = 0; this.doSwing(); }
 
   /** Swing the bat with the current aim. */
@@ -429,6 +451,8 @@ export class MiniCricketApp {
 
   private prompt(): string | null {
     const sim = this.sim; const touch = this.touch; const local = this.mode === 'local';
+    if (sim.phase === 'play' && sim.humanField && sim.ctl !== null) return sim.holding ? (touch ? 'Throw: tap Bowler end / Keeper end' : 'Q = throw to bowler end · E = throw to keeper end') : (touch ? 'Drag to steer the fielder, tap Dive near the ball' : 'Move the mouse to steer · Space = dive · C = switch fielder');
+    if (sim.phase === 'play' && this.humanBats() && sim.manualRuns && sim.play?.outcome === 'runs') return touch ? 'Tap Run to take a run, Stay to hold' : 'Space / click = run · X = stay or turn back';
     if (sim.phase === 'ready' && this.humanBowls() && sim.canBowl()) return local ? 'Bowler: aim the spot (WASD), Enter to run up, Enter again in the green window' : touch ? 'Drag to aim the spot, tap Bowl, tap again in the green' : 'Move the mouse to aim, click to run up, click again in the green window';
     if (sim.phase === 'runup' && this.humanBowls() && !this.released) return 'Release now in the green window!';
     if ((sim.phase === 'ready' || sim.phase === 'runup' || sim.phase === 'flight') && this.humanBats() && !sim.swing) return touch ? 'Touch where you want to hit — time it as the ball arrives' : 'Aim with the mouse, click as the ball reaches you';

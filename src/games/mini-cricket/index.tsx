@@ -141,6 +141,20 @@ export default function MiniCricket(props: GameProps) {
               </div>
             </div>
           )}
+          {h && h.role === 'bowl' && h.phase === 'play' && (
+            <div data-ui className="absolute bottom-[88px] right-3 z-20 flex flex-wrap justify-end gap-2" data-testid="cricket-field-buttons">
+              <button type="button" className="btn btn-secondary !min-h-[44px] !px-3" onClick={() => app?.cycleFielder()}>Switch</button>
+              <button type="button" className="btn btn-secondary !min-h-[44px] !px-3" onClick={() => app?.fieldDive()}>Dive</button>
+              <button type="button" className="btn btn-primary !min-h-[44px] !px-3" onClick={() => app?.fieldThrow(0)}>Throw bowler end</button>
+              <button type="button" className="btn btn-primary !min-h-[44px] !px-3" onClick={() => app?.fieldThrow(1)}>Throw keeper end</button>
+            </div>
+          )}
+          {batter && h.phase === 'play' && (
+            <div data-ui className="absolute bottom-[88px] right-3 z-20 flex gap-2" data-testid="cricket-run-buttons">
+              <button type="button" className="btn btn-primary !min-h-[44px] !px-4" onClick={() => app?.callRun()}>Run</button>
+              <button type="button" className="btn btn-secondary !min-h-[44px] !px-4" onClick={() => app?.callStay()}>Stay</button>
+            </div>
+          )}
           <button type="button" data-ui className="btn btn-secondary absolute left-2 top-12 z-20 !min-h-[30px] !px-2 !text-[11px]" onClick={() => app?.toggleCard()} aria-pressed={h.card}>Scorecard</button>
           {batter && !touch && <div className="pointer-events-none absolute bottom-3 left-[130px] z-10 flex gap-1 text-[10px]" aria-hidden="true">{(['front', 'back'] as const).map((f) => <span key={f} className={`rounded-full px-2 py-0.5 ${h.foot === f ? 'bg-violet-400 text-black' : 'bg-black/55 text-white/70'}`}>{f === 'front' ? 'Z front foot' : 'X back foot'}</span>)}</div>}
           {batter && touch && <div data-ui className="absolute bottom-3 left-[130px] z-20 flex gap-1">{(['front', 'back'] as const).map((f) => <button key={f} type="button" aria-pressed={h.foot === f} className={`btn !min-h-[30px] !px-2 !text-[10px] ${h.foot === f ? 'btn-primary' : 'btn-secondary'}`} onClick={() => app?.setFoot(h.foot === f ? 'auto' : f)}>{f === 'front' ? 'Front foot' : 'Back foot'}</button>)}</div>}

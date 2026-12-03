@@ -77,7 +77,7 @@ const dist2 = (ax: number, az: number, bx: number, bz: number) => Math.hypot(ax 
  * Resolve what happens after the ball leaves the bat: who gets to it, a catch or a boundary, and how many runs the
  * batters can take before the throw arrives. Positions/timings are produced from the real ball path.
  */
-export function resolvePlay(path: Path, fielders: Fielder[], skill: FieldSkill, rng: Rng, opts: { freeHit: boolean; batterRisk: number; noCatch?: boolean }): Play {
+export function resolvePlay(path: Path, fielders: Fielder[], skill: FieldSkill, rng: Rng, opts: { freeHit: boolean; batterRisk: number; noCatch?: boolean; manual?: boolean }): Play {
   const S = path.samples;
   const chase = fielders.map((f) => ({ id: f.id, x: f.x, z: f.z, speed: f.role === 'keeper' ? skill.speed * 0.85 : skill.speed, react: skill.react * (f.role === 'keeper' ? 0.8 : 1) }));
   const reach = (f: Fielder, x: number, z: number) => skill.react + dist2(f.x, f.z, x, z) / (f.role === 'keeper' ? skill.speed * 0.85 : skill.speed);
@@ -149,12 +149,32 @@ export function resolvePlay(path: Path, fielders: Fielder[], skill: FieldSkill, 
   }
   if (!hit.catchable) { /* keep tCollect from above */ }
 
+  planRuns(play, skill, rng, { batterRisk: opts.batterRisk, manual: opts.manual });
+  return play;
+}
+
+/**
+ * Decide the throw and (unless `manual`) the batters' runs once a fielder has the ball at play.collectPos at play.tCollect.
+ * `manual`: the human batter calls the runs, so only the throw is planned (hits is rolled when it arrives).
+ */
+export function planRuns(play: Play, skill: FieldSkill, rng: Rng, opts: { batterRisk: number; manual?: boolean; releaseDelay?: number; throwTo?: 0 | 1 }): void {
   // --- runs: when can the throw reach the end stumps?
-  const rel = play.tCollect + skill.react * 0.9 + 0.12;
+  const rel = play.tCollect + (opts.releaseDelay ?? skill.react * 0.9 + 0.12);
   const arrive = (end: 0 | 1) => rel + Math.hypot(play.collectPos.x, play.collectPos.z - (end === 0 ? -PITCH_HALF : PITCH_HALF), 1.0) / skill.throwSpeed;
   const aMin = Math.min(arrive(0), arrive(1));
   const endNear: 0 | 1 = arrive(0) < arrive(1) ? 0 : 1;
   let k = 0; let risky = false;
+  if (opts.manual) {
+    const end: 0 | 1 = opts.throwTo ?? endNear;
+    const from: V3 = { x: play.collectPos.x, y: 1.5, z: play.collectPos.z };
+    const tz = end === 0 ? -PITCH_HALF : PITCH_HALF;
+    const tf = Math.max(0.15, Math.hypot(from.x, tz - from.z) / skill.throwSpeed);
+    const to: V3 = { x: 0, y: 0.35, z: tz };
+    const v: V3 = { x: (to.x - from.x) / tf, y: (to.y - from.y) / tf + 0.5 * 9.81 * tf, z: (to.z - from.z) / tf };
+    play.throw = { from, v, tRelease: rel, tArrive: rel + tf, end, hits: false };
+    play.runs = 0; play.runDone = []; play.tEnd = rel + tf + 0.7;
+    return;
+  }
   const done = (n: number) => RUN_REACT + n * RUN_T;
   for (;;) {
     const m = aMin - done(k + 1);
@@ -184,5 +204,5 @@ export function resolvePlay(path: Path, fielders: Fielder[], skill: FieldSkill, 
   play.throw = { from, v, tRelease: rel, tArrive: rel + tf, end: endTarget, hits };
   play.tEnd = Math.max(play.tRunOut ?? 0, rel + tf + 0.6, k > 0 ? done(k) + 0.4 : 0);
   void BOUNDARY;
-  return play;
 }
+
