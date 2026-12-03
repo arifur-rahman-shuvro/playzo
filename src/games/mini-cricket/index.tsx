@@ -60,26 +60,38 @@ export default function MiniCricket(props: GameProps) {
       )}
       {h && (
         <>
-          {/* Scoreboard */}
-          <div className="pointer-events-none absolute left-1/2 top-2 z-10 max-w-[96%] -translate-x-1/2 rounded-2xl border border-white/15 bg-black/60 px-3 py-1.5 text-center backdrop-blur-sm" aria-hidden="true">
-            <div className="flex items-baseline justify-center gap-2 whitespace-nowrap">
-              <span className="text-xs font-semibold text-amber-300 sm:text-sm">{battingName}</span>
-              <span className="font-mono text-xl font-bold tabular-nums sm:text-2xl" data-testid="cricket-score">{h.runs}/{h.wkts}</span>
-              <span className="text-xs text-white/70 sm:text-sm">({h.overs}/{h.oversTotal})</span>
+          {/* Broadcast-style scoreboard (original design) */}
+          <div className="pointer-events-none absolute left-1/2 top-2 z-10 w-[min(96%,35rem)] -translate-x-1/2 text-white" aria-hidden="true" data-testid="cricket-board">
+            <div className="flex overflow-hidden rounded-t-xl border border-white/15 bg-[#0B0D12]/88 shadow-lg backdrop-blur-sm">
+              <div className="w-1.5 shrink-0" style={{ background: h.battingTeam === 0 ? '#8B7CFF' : '#F5A524' }} />
+              <div className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-1 sm:gap-3 sm:px-3">
+                <div className="min-w-0">
+                  <div className="truncate text-[11px] font-bold uppercase tracking-wider sm:text-xs" style={{ color: h.battingTeam === 0 ? '#B8AEFF' : '#FFC25A' }}>{battingName}</div>
+                  <div className="flex items-center gap-1 text-[9px] uppercase tracking-widest text-white/55"><span className="rounded bg-rose-500 px-1 font-bold text-white">LIVE</span>{h.innings === 1 ? '1st inn' : '2nd inn'}</div>
+                </div>
+                <div className="font-mono text-2xl font-extrabold tabular-nums sm:text-3xl" data-testid="cricket-score">{h.runs}/{h.wkts}</div>
+                <div className="text-[10px] leading-tight text-white/65 sm:text-xs"><div className="uppercase tracking-wider text-white/45">Overs</div><div className="font-mono text-sm text-white">{h.overs}<span className="text-white/50">/{h.oversTotal}</span></div></div>
+                <div className="ml-auto flex max-w-[44%] flex-wrap justify-end gap-0.5">
+                  {h.over.map((l, i) => <span key={i} className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-semibold ${DOT[l] ?? 'bg-sky-400/80 text-black'}`}>{l}</span>)}
+                </div>
+              </div>
             </div>
-            <div className="mt-0.5 text-[11px] text-white/70 sm:text-xs">
-              {h.innings === 1 ? `1st innings · ${h.maxWk} wickets` : h.need !== null && h.need > 0 ? <>Target {h.target} · need <b className="text-white">{h.need}</b> from {h.ballsLeft} ball{h.ballsLeft === 1 ? '' : 's'}{h.rrr ? ` · RRR ${h.rrr}` : ''}</> : `Target ${h.target}`}
-              {h.free && <span className="ml-2 rounded bg-amber-400 px-1.5 text-black">FREE HIT</span>}
-            </div>
-            <div className="mt-1 flex justify-center gap-1">
-              {h.over.map((l, i) => <span key={i} className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-semibold ${DOT[l] ?? 'bg-sky-400/80 text-black'}`}>{l}</span>)}
+            <div className="flex items-center justify-between gap-2 rounded-b-xl border border-t-0 border-white/10 bg-black/70 px-3 py-1 text-[10px] text-white/80 backdrop-blur-sm sm:text-xs">
+              <span className="font-mono">*{h.striker.runs} <span className="text-white/50">({h.striker.balls})</span> · {h.non.runs} <span className="text-white/50">({h.non.balls})</span></span>
+              <span className="truncate text-center">
+                {h.innings === 1 ? <>CRR {h.crr} · {h.maxWk} wkts</> : h.need !== null && h.need > 0 ? <>Target {h.target} · need <b className="text-white">{h.need}</b> from {h.ballsLeft}{h.rrr ? ` · RRR ${h.rrr}` : ''}</> : <>Target {h.target}</>}
+                {h.free && <span className="ml-2 rounded bg-amber-400 px-1.5 font-bold text-black">FREE HIT</span>}
+              </span>
+              <span className="text-white/60">{h.series ? <>Series {h.series.wins[0]}–{h.series.wins[1]} · Bo{h.series.total}</> : h.firstInnings ?? ''}</span>
             </div>
           </div>
-          <div className="pointer-events-none absolute right-2 top-2 z-10 rounded-xl border border-white/15 bg-black/55 px-2 py-1 text-[11px] text-white/80 sm:text-xs" aria-hidden="true">
-            <div>*{h.striker.runs} ({h.striker.balls})</div>
-            <div className="text-white/55">{h.non.runs} ({h.non.balls})</div>
-          </div>
-          {h.personality && <div className="pointer-events-none absolute left-2 top-2 z-10 rounded-full bg-black/55 px-2 py-1 text-[11px] text-white/75" aria-hidden="true">{h.names[1]} · {PERSONALITY_LABEL[h.personality]}</div>}
+          {h.replay && (
+            <>
+              <div className="pointer-events-none absolute left-1/2 top-[78px] z-20 -translate-x-1/2 rounded-md bg-rose-600 px-3 py-1 text-xs font-extrabold tracking-widest" data-testid="cricket-replay">{h.replay.label}</div>
+              <div data-ui className="absolute bottom-4 left-1/2 z-30 -translate-x-1/2"><button type="button" className="btn btn-secondary !min-h-[40px] !px-4" onClick={() => app?.skipReplay()}>Skip replay</button></div>
+            </>
+          )}
+          {h.personality && <div className="pointer-events-none absolute right-2 top-[74px] z-10 rounded-full bg-black/55 px-2 py-1 text-[11px] text-white/75" aria-hidden="true">{h.names[1]} · {PERSONALITY_LABEL[h.personality]}</div>}
 
           {h.banner && (
             <div key={h.banner.id} className={`pointer-events-none absolute left-1/2 top-[30%] z-10 -translate-x-1/2 rounded-2xl border px-6 py-3 text-center backdrop-blur-sm motion-safe:animate-[ccfade_.25s_ease-out] ${TONE[h.banner.tone]}`}>
@@ -155,7 +167,7 @@ export default function MiniCricket(props: GameProps) {
               <button type="button" className="btn btn-secondary !min-h-[44px] !px-4" onClick={() => app?.callStay()}>Stay</button>
             </div>
           )}
-          <button type="button" data-ui className="btn btn-secondary absolute left-2 top-12 z-20 !min-h-[30px] !px-2 !text-[11px]" onClick={() => app?.toggleCard()} aria-pressed={h.card}>Scorecard</button>
+          <button type="button" data-ui className="btn btn-secondary absolute left-2 top-[74px] z-20 !min-h-[30px] !px-2 !text-[11px]" onClick={() => app?.toggleCard()} aria-pressed={h.card}>Scorecard</button>
           {batter && !touch && <div className="pointer-events-none absolute bottom-3 left-[130px] z-10 flex gap-1 text-[10px]" aria-hidden="true">{(['front', 'back'] as const).map((f) => <span key={f} className={`rounded-full px-2 py-0.5 ${h.foot === f ? 'bg-violet-400 text-black' : 'bg-black/55 text-white/70'}`}>{f === 'front' ? 'Z front foot' : 'X back foot'}</span>)}</div>}
           {batter && touch && <div data-ui className="absolute bottom-3 left-[130px] z-20 flex gap-1">{(['front', 'back'] as const).map((f) => <button key={f} type="button" aria-pressed={h.foot === f} className={`btn !min-h-[30px] !px-2 !text-[10px] ${h.foot === f ? 'btn-primary' : 'btn-secondary'}`} onClick={() => app?.setFoot(h.foot === f ? 'auto' : f)}>{f === 'front' ? 'Front foot' : 'Back foot'}</button>)}</div>}
           {h.card && h.sheet && (

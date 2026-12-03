@@ -26,6 +26,8 @@ export interface HudState {
   toss: { winner: Team; pending: boolean } | null;
   foot: 'auto' | 'front' | 'back';
   card: boolean;
+  series: { total: number; wins: [number, number]; played: number } | null;
+  replay: { on: boolean; label: string } | null;
   sheet: { team: string; runs: number; wkts: number; overs: string; balls: string[]; batters: { n: number; runs: number; balls: number; out: boolean; fours: number; sixes: number }[] }[] | null;
   shot: { text: string; id: number } | null;
   banner: { title: string; sub?: string; tone: 'good' | 'bad' | 'neutral'; id: number } | null;
@@ -70,6 +72,11 @@ export class MiniCricketApp {
   private mode: 'ai' | 'local' = 'ai';
   private difficulty: Difficulty = 'medium';
   private endTimer: number | null = null;
+  private nextTimer: number | null = null;
+  /** Instant replays after wickets and boundaries (set false in tests / via the Instant replays option). */
+  replayOn = true;
+  replay: { label: string; t: number } | null = null;
+  private highlight: 'wicket' | 'boundary' | null = null;
   private lastRendered = 0;
   private touch = false;
   /** Test hook: >1 runs the simulation faster than real time (software-GL browsers are slow). */
@@ -77,6 +84,7 @@ export class MiniCricketApp {
   private toss: { winner: Team; pending: boolean } | null = null;
   private foot: 'auto' | 'front' | 'back' = 'auto';
   private showCard = false;
+  series = { total: 1, wins: [0, 0] as [number, number], played: 0, firstBat0: 0 as Team };
   private seedBase = 0; private cfg = { overs: 2, wickets: 3 };
 
   constructor(private o: AppOptions) {}
@@ -89,6 +97,8 @@ export class MiniCricketApp {
     this.touch = isTouchDevice();
     const seed = (Math.random() * 2 ** 31) | 0;
     const firstBat: Team = this.mode === 'ai' ? (Math.random() < 0.5 ? 0 : 1) : 0;
+    this.replayOn = (s.replay ?? 'on') !== 'off';
+    this.series.total = Number(s.series ?? '1') || 1; this.series.firstBat0 = firstBat;
     this.seedBase = seed; this.cfg = { overs: Number(s.overs ?? '2'), wickets: Number(s.wickets ?? '3') };
     const winner: Team = Math.random() < 0.5 ? 0 : 1;
     this.toss = { winner, pending: this.mode === 'ai' && winner === 0 };
@@ -189,6 +199,7 @@ export class MiniCricketApp {
   }
 
   private pointer(e: PointerEvent, down: boolean) {
+    if (this.replay) { if (down) this.skipReplay(); return; }
     if (this.p().paused || this.finished) return;
     this.p().sdk.audio.unlock();
     if (this.hud.tutorial) { this.hud.tutorial = false; }
@@ -221,6 +232,7 @@ export class MiniCricketApp {
   }
 
   private keyDown(e: KeyboardEvent) {
+    if (this.replay) { if (['Space', 'Enter', 'Escape'].includes(e.code)) { e.preventDefault(); this.skipReplay(); } return; }
     if (this.p().paused || this.finished) return;
     if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter'].includes(e.code)) e.preventDefault();
     this.p().sdk.audio.unlock();
@@ -326,6 +338,14 @@ export class MiniCricketApp {
     const dtMs = t - this.last; this.last = t;
     const dt = Math.min(0.05, Math.max(0, dtMs / 1000));
     const props = this.p();
+    if (this.replay) {
+      if (!props.paused) {
+        this.replay.t += dt;
+        this.renderer.render(this.sim, dt, { role: 'bat', battingTeam: this.sim.battingTeam, aim: null });
+        if (this.renderer.replayDone() || this.replay.t > 9) this.endReplay();
+      }
+      return;
+    }
     const running = !props.paused && !this.finished && !this.toss?.pending;
     if (running) {
       this.keyAxis(dt);
@@ -353,6 +373,15 @@ export class MiniCricketApp {
     this.renderer.render(sim, dt, { role, battingTeam: sim.battingTeam, aim: aimVisible ? { x: this.sel.x, z: PITCH_HALF - this.sel.len, ok: Math.abs(this.sel.x) < 1.1 } : null });
   }
 
+  /** Start an instant replay of the delivery that just ended (also used by tests). */
+  startReplay(kind: 'wicket' | 'boundary'): boolean {
+    if (!this.renderer.startReplay(kind)) return false;
+    this.replay = { label: kind === 'wicket' ? 'REPLAY · WICKET' : 'REPLAY · BOUNDARY', t: 0 };
+    this.hud.banner = null; this.syncHud(performance.now()); return true;
+  }
+  skipReplay() { if (this.replay) this.endReplay(); }
+  private endReplay() { this.renderer.stopReplay(); this.replay = null; this.last = performance.now(); this.syncHud(performance.now()); }
+
   private handleEvents() {
     const sim = this.sim; const props = this.p();
     const names = this.names();
@@ -377,10 +406,10 @@ export class MiniCricketApp {
         case 'stumps': this.audio.stumps(); break;
         case 'fielded': this.audio.glove(); break;
         case 'caught': this.audio.glove(); break;
-        case 'rope': this.audio.roar(ev.runs === 6); this.banner(ev.runs === 6 ? 'SIX!' : 'FOUR!', undefined, humanTeamBats ? 'good' : 'bad', 1500); break;
+        case 'rope': if (!this.highlight) this.highlight = 'boundary'; this.audio.roar(ev.runs === 6); this.banner(ev.runs === 6 ? 'SIX!' : 'FOUR!', undefined, humanTeamBats ? 'good' : 'bad', 1500); break;
         case 'run': this.hud.announce = `${ev.n} run${ev.n > 1 ? 's' : ''}`; break;
         case 'wicket': {
-          this.audio.groan();
+          this.audio.groan(); this.highlight = 'wicket';
           const how = { bowled: 'Bowled!', caught: 'Caught!', lbw: 'LBW!', runout: 'Run out!' }[ev.how];
           this.banner(`OUT — ${how}`, undefined, humanTeamBats ? 'bad' : 'good', 1800);
           this.hud.announce = `Wicket. ${how}`; break;
@@ -391,6 +420,8 @@ export class MiniCricketApp {
           const r = ev.record;
           if (r.runs > 0 && r.runs < 4 && !r.wicket) this.banner(`${r.runs} run${r.runs > 1 ? 's' : ''}`, undefined, 'neutral', 900);
           this.lastBallN++;
+          if (this.highlight && this.replayOn && this.sim.phase !== 'over' && !this.sim.innings[this.sim.cur].done) this.startReplay(this.highlight);
+          this.highlight = null;
           break;
         }
         case 'overEnd': this.banner('End of over', undefined, 'neutral', 1500); break;
@@ -409,21 +440,45 @@ export class MiniCricketApp {
   }
 
   private finishMatch(winner: Team | null, summary: string) {
-    if (this.finished) return;
-    this.finished = true;
+    if (this.finished || this.nextTimer !== null) return;
     const props = this.p(); const ids = props.players.map((p) => p.id); const n = this.names();
     const sim = this.sim;
     const runs: [number, number] = [0, 0];
     runs[sim.innings[0].batting] = sim.innings[0].runs; runs[sim.innings[1].batting] = sim.innings[1].runs;
+    const sr = this.series; sr.played++; if (winner !== null) sr.wins[winner]++;
+    const need = Math.floor(sr.total / 2) + 1;
+    const decided = sr.total === 1 || sr.wins[0] >= need || sr.wins[1] >= need || sr.played >= sr.total;
+    const matchLine = winner === null ? `Match tied ${runs[0]}–${runs[1]}` : `${n[winner]} ${summary} (${runs[0]} – ${runs[1]})`;
+    if (!decided) {
+      this.banner(`Match ${sr.played} of ${sr.total}`, `${matchLine} · Series ${sr.wins[0]}–${sr.wins[1]}`, 'neutral', 3200);
+      this.nextTimer = window.setTimeout(() => { this.nextTimer = null; if (!this.disposed) this.nextMatch(); }, 3600);
+      return;
+    }
+    this.finished = true;
+    const seriesWinner: Team | null = sr.total === 1 ? winner : sr.wins[0] === sr.wins[1] ? null : sr.wins[0] > sr.wins[1] ? 0 : 1;
     this.endTimer = window.setTimeout(() => {
       if (this.disposed) return;
       props.onGameEnd({
-        winnerId: winner === null ? null : ids[winner],
-        scores: { [ids[0]]: runs[0], [ids[1]]: runs[1] },
-        summary: winner === null ? `Match tied ${runs[0]}–${runs[1]}` : `${n[winner]} ${summary} (${runs[0]} – ${runs[1]})`,
-        outcome: winner === null ? 'draw' : this.mode === 'ai' ? (winner === 0 ? 'win' : 'lose') : undefined,
+        winnerId: seriesWinner === null ? null : ids[seriesWinner],
+        scores: sr.total === 1 ? { [ids[0]]: runs[0], [ids[1]]: runs[1] } : { [ids[0]]: sr.wins[0], [ids[1]]: sr.wins[1] },
+        summary: sr.total === 1 ? matchLine : `${seriesWinner === null ? 'Series drawn' : `${n[seriesWinner]} won the series`} ${sr.wins[0]}–${sr.wins[1]} · last match: ${matchLine}`,
+        outcome: seriesWinner === null ? 'draw' : this.mode === 'ai' ? (seriesWinner === 0 ? 'win' : 'lose') : undefined,
       });
     }, 2200);
+  }
+
+  /** Series: start the next match in memory (alternate who bats first). No data is stored anywhere. */
+  private nextMatch() {
+    const seed = (Math.random() * 2 ** 31) | 0;
+    this.seedBase = seed;
+    const firstBat: Team = (this.series.played % 2 === 0 ? this.series.firstBat0 : this.series.firstBat0 === 0 ? 1 : 0) as Team;
+    this.toss = null;
+    this.sim = new MatchSim(this.cfg, firstBat, seed);
+    this.bowlRng = mulberry32(seed ^ 0xabcdef);
+    this.lastScore = [-1, -1]; this.lastBallN = 0; this.released = false; this.showCard = false;
+    this.configureRoles();
+    this.banner(`Match ${this.series.played + 1}`, `${this.names()[firstBat]} bat first`, 'neutral', 2200);
+    this.syncHud(performance.now());
   }
 
   // ------------------------------------------------------------------ HUD
@@ -443,6 +498,7 @@ export class MiniCricketApp {
       bowl: { type: this.sel.type, typeLabel: BOWL_LABEL[this.sel.type], pace: this.sel.pace, swing: this.sel.swing, field: this.sel.field, fieldLabel: FIELD_LABEL[this.sel.field], lenLabel: lenLabel(this.sel.len), ok: true },
       aim: { ...this.aim },
       meter: this.humanBowls() && sim.phase === 'runup' && !this.released ? Math.min(1, sim.phaseT / 1.05) : null,
+      series: this.series.total > 1 ? { total: this.series.total, wins: [...this.series.wins] as [number, number], played: this.series.played } : null, replay: this.replay ? { on: true, label: this.replay.label } : null,
       toss: this.toss, foot: this.foot, card: this.showCard, sheet: this.showCard ? this.sheet() : null,
       shot: this.hud?.shot ?? null, banner: this.hud?.banner ?? null, prompt, tutorial: this.hud?.tutorial ?? true,
       announce: this.hud?.announce ?? '', quality: this.gov.level, personality: this.personality,
@@ -472,6 +528,7 @@ export class MiniCricketApp {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     if (this.endTimer) clearTimeout(this.endTimer);
+    if (this.nextTimer) clearTimeout(this.nextTimer);
     this.resizeObs?.disconnect();
     this.cleanup.forEach((f) => f()); this.cleanup = [];
     this.renderer?.dispose();

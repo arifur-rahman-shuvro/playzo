@@ -15,7 +15,7 @@ async function start(page, mode, diff, shot) {
   await page.waitForFunction(() => window.__cricket && document.querySelector('[data-testid=cricket-root]')?.getAttribute('data-phase') !== 'loading', null, { timeout: 120000 });
   await page.getByRole('button', { name: /^start/i }).first().click().catch(() => {});
   await page.getByRole('button', { name: /^bat$/i }).click({ timeout: 1500 }).catch(() => {});
-  await page.evaluate(() => { window.__cricket.timeScale = 4; });
+  await page.evaluate(() => { window.__cricket.timeScale = 4; window.__cricket.replayOn = false; });
   await page.waitForTimeout(2500);
   if (shot) await page.screenshot({ path: shot });
   await page.getByRole('button', { name: /got it/i }).click().catch(() => {});

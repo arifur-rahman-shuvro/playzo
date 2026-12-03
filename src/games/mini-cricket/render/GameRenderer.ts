@@ -10,6 +10,8 @@ export type CamRole = 'bat' | 'bowl';
 export interface RenderOpts { level: QualityLevel; reducedMotion: boolean }
 export interface ViewState { role: CamRole; aim: { x: number; z: number; ok: boolean } | null; battingTeam: 0 | 1 }
 
+interface RFrame { dt: number; ph: number; ball: [number, number, number]; vis: boolean; h: number[][]; knock: 0 | 1 | -1 }
+export type ReplayKind = 'wicket' | 'boundary';
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const damp = (k: number, dt: number) => 1 - Math.exp(-k * dt);
 const ease = (t: number) => t * t * (3 - 2 * t);
@@ -43,6 +45,9 @@ export class GameRenderer {
   private kitTeam: 0 | 1 | -1 = -1;
   private lostHandler = (e: Event) => { e.preventDefault(); this.onContextLost(); };
   private disposed = false;
+  private rec: RFrame[] = [];
+  private pendingKnock: 0 | 1 | -1 = 0;
+  private replay: { frames: RFrame[]; i: number; acc: number; speed: number; kind: ReplayKind; hold: number; prev: THREE.Vector3 } | null = null;
 
   constructor(host: HTMLElement, opts: RenderOpts) {
     this.opts = opts; this.level = opts.level;
@@ -125,7 +130,7 @@ export class GameRenderer {
   event(ev: SimEvent, sim: MatchSim) {
     const b = sim.engine.ball.p;
     if (ev.type === 'bounce') this.puff(b.x, b.z, ev.speed, ev.surface);
-    if (ev.type === 'stumps') knockWicket(this.wickets[b.z > 0 ? 1 : 0], b.z > 0 ? 1 : -1);
+    if (ev.type === 'stumps') { knockWicket(this.wickets[b.z > 0 ? 1 : 0], b.z > 0 ? 1 : -1); this.pendingKnock = b.z > 0 ? 1 : -1; }
     if (ev.type === 'contact') this.puff(b.x, b.z, 8, 'pitch');
   }
 
@@ -137,9 +142,78 @@ export class GameRenderer {
 
   private kit(team: 0 | 1): Kit { return team === 0 ? KIT_A : KIT_B; }
 
+  // ---- instant replay --------------------------------------------------------------------------------------------
+  private allHumans(): Human[] { return [...this.humans, this.batter, this.nonStriker, this.umpire]; }
+  private record(sim: MatchSim, dt: number) {
+    if (sim.phase === 'ready') { this.rec.length = 0; this.pendingKnock = 0; return; }
+    const ph = ({ runup: 0, flight: 1, play: 2, dead: 3 } as Record<string, number>)[sim.phase] ?? -1;
+    if (ph < 0 || this.rec.length > 2600) return;
+    const p = this.ball.position;
+    this.rec.push({ dt, ph, ball: [p.x, p.y, p.z], vis: this.ball.visible, h: this.allHumans().map((h) => h.snap()), knock: this.pendingKnock });
+    this.pendingKnock = 0;
+  }
+  /** Start a replay of the last delivery; returns false when there is not enough recorded. */
+  startReplay(kind: ReplayKind): boolean {
+    const f = this.rec; if (f.length < 20) return false;
+    let a = f.findIndex((x) => x.ph >= 1); if (a < 0) a = 0;
+    let back = 0.5; while (a > 0 && back > 0) { back -= f[a].dt; a--; }
+    let b = f.findIndex((x, i) => i > a && x.ph === 3); b = b < 0 ? f.length - 1 : b;
+    let fwd = 0.5; while (b < f.length - 1 && fwd > 0) { b++; fwd -= f[b].dt; }
+    const frames = f.slice(a, b + 1); if (frames.length < 15) return false;
+    resetWicket(this.wickets[0]); resetWicket(this.wickets[1]);
+    this.replay = { frames, i: 0, acc: 0, speed: 0.55, kind, hold: 0.6, prev: new THREE.Vector3(frames[0].ball[0], frames[0].ball[1], frames[0].ball[2]) };
+    return true;
+  }
+  get replaying() { return !!this.replay; }
+  stopReplay() { this.replay = null; this.trailPts.length = 0; resetWicket(this.wickets[0]); resetWicket(this.wickets[1]); }
+  replayDone(): boolean { const r = this.replay; return !!r && r.i >= r.frames.length - 1 && r.hold <= 0; }
+  private stepReplay(dt: number) {
+    const r = this.replay!;
+    r.acc += dt * r.speed;
+    while (r.i < r.frames.length - 1 && r.acc >= r.frames[r.i + 1].dt) { r.acc -= r.frames[r.i + 1].dt; r.i++; const k = r.frames[r.i].knock; if (k) knockWicket(this.wickets[k > 0 ? 1 : 0], k); }
+    if (r.i >= r.frames.length - 1) r.hold -= dt;
+    const fr = r.frames[r.i];
+    this.allHumans().forEach((h, i) => h.restore(fr.h[i]));
+    const [bx, by, bz] = fr.ball;
+    this.ball.visible = fr.vis; this.ballShadow.visible = fr.vis; this.ball.position.set(bx, by, bz);
+    const cam = this.camPos;
+    const d = cam.distanceTo(this.ball.position); const s = Math.max(2.2, Math.min(15, d / 6));
+    this.ball.scale.setScalar(s); this.ballShadow.position.set(bx, 0.015, bz); this.ballShadow.scale.setScalar(s * 0.6);
+    if (this.trail.visible || PRESETS[this.level].trail) {
+      if (fr.vis && fr.ph >= 1) { this.trailPts.push(new THREE.Vector3(bx, by, bz)); if (this.trailPts.length > 28) this.trailPts.shift(); }
+      const pos = this.trail.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < 28; i++) { const p = this.trailPts[Math.max(0, i - (28 - this.trailPts.length))] ?? this.ball.position; pos.setXYZ(i, p.x, p.y, p.z); }
+      pos.needsUpdate = true; this.trail.visible = this.trailPts.length > 2 && PRESETS[this.level].trail;
+    }
+    // replay cameras: stump / side-on while the ball is bowled, then a chase camera behind the ball
+    const bp = new THREE.Vector3(bx, by, bz);
+    let pos: THREE.Vector3, look = bp.clone(), fov = 34;
+    if (fr.ph <= 1 && !(fr.ph === 1 && Math.abs(bz) > PITCH_HALF + 0.4 && r.i > 5 && bz > PITCH_HALF + 0.4)) {
+      pos = r.kind === 'wicket' ? new THREE.Vector3(1.4, 0.8, PITCH_HALF + 3.6) : new THREE.Vector3(9, 1.7, 0);
+      if (r.kind === 'boundary') look = new THREE.Vector3(0, 0.6, bz * 0.6);
+    } else {
+      const dir = bp.clone().sub(r.prev); dir.y = 0; if (dir.lengthSq() < 1e-5) dir.set(0, 0, -1); dir.normalize();
+      pos = bp.clone().addScaledVector(dir, -9); pos.y = Math.max(2.4, by + 2.4); fov = 44;
+      if (fr.ph === 3) { pos = bp.clone().add(new THREE.Vector3(-4, 3, 6)); }
+    }
+    r.prev.lerp(bp, 0.15);
+    const k = damp(4, dt);
+    this.camPos.lerp(pos, k); this.camLook.lerp(look, k);
+    this.camera.position.copy(this.camPos); this.camera.lookAt(this.camLook);
+    if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = lerp(this.camera.fov, fov, damp(3, dt)); this.camera.updateProjectionMatrix(); }
+    updateWicket(this.wickets[0], dt * r.speed, -1); updateWicket(this.wickets[1], dt * r.speed, 1);
+  }
+
   render(sim: MatchSim, dt: number, view: ViewState) {
     if (this.disposed || !this.world) return;
     this.time += dt;
+    if (this.replay) {
+      this.stepReplay(dt);
+      for (let i = this.dust.length - 1; i >= 0; i--) { const d = this.dust[i]; this.world.scene.remove(d.m); d.m.geometry.dispose(); (d.m.material as THREE.Material).dispose(); this.dust.splice(i, 1); }
+      this.marker.visible = false;
+      this.renderer.render(this.world.scene, this.camera);
+      return;
+    }
     if (this.kitTeam !== view.battingTeam) {
       this.kitTeam = view.battingTeam;
       const bk = this.kit(view.battingTeam), fk = this.kit(view.battingTeam === 0 ? 1 : 0);
@@ -147,6 +221,7 @@ export class GameRenderer {
     }
     this.animatePeople(sim, dt);
     this.animateBall(sim, dt, view);
+    this.record(sim, dt);
     this.updateMarker(view);
     this.updateCamera(sim, dt, view);
     updateWicket(this.wickets[0], dt, -1); updateWicket(this.wickets[1], dt, 1);

@@ -15,6 +15,8 @@ export const miniCricket: GameManifest = {
   options: [
     { id: 'overs', label: 'Overs per side', default: '2', choices: [{ value: '1', label: '1 over' }, { value: '2', label: '2 overs' }, { value: '3', label: '3 overs' }, { value: '5', label: '5 overs' }, { value: '10', label: '10 overs' }, { value: '20', label: '20 overs (T20)' }] },
     { id: 'wickets', label: 'Wickets', default: '3', choices: [{ value: '2', label: '2 wickets' }, { value: '3', label: '3 wickets' }, { value: '5', label: '5 wickets' }, { value: '10', label: '10 wickets' }] },
+    { id: 'series', label: 'Match format', default: '1', choices: [{ value: '1', label: 'Single match' }, { value: '3', label: 'Best of 3 series' }, { value: '5', label: 'Best of 5 series' }] },
+    { id: 'replay', label: 'Instant replays', default: 'on', choices: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }] },
     { id: 'personality', label: 'Opponent style', default: 'random', modes: ['ai'], choices: [{ value: 'random', label: 'Surprise me' }, { value: 'defensive', label: 'Defensive' }, { value: 'balanced', label: 'Balanced' }, { value: 'attacking', label: 'Attacking' }] },
     { id: 'quality', label: 'Graphics', default: 'auto', choices: [{ value: 'auto', label: 'Auto' }, { value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }] },
   ],
