@@ -20,8 +20,8 @@ const GL = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swifts
   await p.getByRole('button', { name: /^start/i }).first().click();
   await p.waitForFunction(() => window.__cricket && document.querySelector('[data-testid=cricket-root]')?.getAttribute('data-phase') !== 'loading', null, { timeout: 120000 });
   await p.waitForSelector('text=Ready?', { timeout: 30000 }).catch(() => {});
-  await p.getByRole('button', { name: /^start$/i }).last().click({ timeout: 5000 }).catch((e) => console.log('start2 failed', e.message.slice(0, 80)));
-  await p.getByRole('button', { name: /^bat$/i }).click({ timeout: 1500 }).catch(() => {});
+  await p.getByRole('button', { name: /^bat$/i }).click({ timeout: 2000, force: true }).catch(() => {});
+  await p.getByRole('button', { name: /^start$/i }).last().click({ timeout: 5000, force: true }).catch((e) => console.log('start2 failed', e.message.slice(0, 80)));
   await p.evaluate(() => { window.__cricket.timeScale = 4; });
   await p.waitForTimeout(1500);
   await p.getByRole('button', { name: /got it/i }).click().catch(() => {});

@@ -368,6 +368,7 @@ export class MatchSim {
   private manProgress(): number { return Math.max(0, Math.min(1, (this.playT - this.man.t0) / RUN_T)); }
 
   // ---- human fielding ------------------------------------------------------------------------------------------
+  get diving(): boolean { return this.ctl !== null && this.playT < this.diveUntil; }
   get holding(): boolean { return this.awaitingThrow; }
   setCtlTarget(x: number, z: number) { if (this.ctl !== null) this.ctlTarget = { x, z }; }
   dive(): boolean { if (this.ctl === null || this.phase !== 'play' || this.playT < this.diveCool) return false; this.diveUntil = this.playT + 0.55; this.diveCool = this.playT + 1.4; return true; }

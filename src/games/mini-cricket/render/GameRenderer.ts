@@ -234,74 +234,112 @@ export class GameRenderer {
     this.radarT -= dt; if (this.radarT <= 0) { this.radarT = 1 / 20; this.drawRadar(sim, view); }
   }
 
+  private yawS: number[] = [];
+  private spd: number[] = [];
+  private bYaw = [Math.PI / 2, 0];
+  private bLastZ = [0, 0];
+  private turn(cur: number, tgt: number, dt: number, rate: number) { let d = tgt - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const m = rate * dt; return cur + Math.max(-m, Math.min(m, d)); }
+  private relYaw(h: Human, tx: number, tz: number) { const p = h.root.position; let d = Math.atan2(tx - p.x, tz - p.z) - h.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); return d; }
+
   private animatePeople(sim: MatchSim, dt: number) {
     const t = this.time;
-    // fielders (index 1 = bowler, 0 = keeper)
+    const ball = sim.engine.ball.p;
+    const live = sim.phase === 'play' && !!sim.play;
+    const watching = live || sim.phase === 'flight';
     sim.fielders.forEach((f, i) => {
       const h = this.humans[i];
-      let x = f.x, z = f.z, yaw = 0, mode: 'idle' | 'run' = 'idle';
       const lp = this.lastPos[i];
-      const sp = dt > 0 ? Math.hypot(f.x - lp.x, f.z - lp.z) / dt : 0;
+      const dx = f.x - lp.x, dz = f.z - lp.z;
+      const sp = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
       lp.x = f.x; lp.z = f.z;
+      this.spd[i] = lerp(this.spd[i] ?? 0, Math.min(11, sp), damp(12, dt));
+      const speed = this.spd[i];
+      if (this.yawS[i] === undefined) this.yawS[i] = i === 0 ? Math.PI : 0;
+      // bowler: run-up, bound and delivery stride
       if (i === 1 && (sim.phase === 'runup' || (sim.phase === 'flight' && sim.phaseT < 0.55))) {
-        const p = sim.phase === 'runup' ? Math.min(1, sim.phaseT / 1.05) : 1;
+        let x: number, z: number;
         const rx = sim.delivery?.p.x ?? -0.35;
         if (sim.phase === 'runup') {
+          const p = Math.min(1, sim.phaseT / 1.05);
           z = lerp(-PITCH_HALF - 8.2, RELEASE_Z - 0.4, ease(p) * 0.6 + p * 0.4); x = lerp(rx - 1.2, rx - 0.15, p);
-          this.runPh[i] += dt * (6 + 10 * p); h.run(this.runPh[i], 2 + 5 * p);
-          if (p > 0.82) h.bowlArm((p - 0.82) / 0.18 * 0.55);
+          const v = 2.2 + 5.2 * ease(p);
+          this.runPh[i] += dt * Math.PI * 2 * (0.9 + 0.11 * v);
+          h.run(this.runPh[i], v);
+          if (p > 0.8) h.bowlArm(((p - 0.8) / 0.2) * 0.5);
         } else {
           const q = sim.phaseT / 0.55; z = RELEASE_Z - 0.4 + q * 1.8; x = rx - 0.15 + q * 0.7;
-          h.run(this.runPh[i] += dt * 8 * (1 - q * 0.7), 5 * (1 - q)); h.bowlArm(0.55 + q * 0.45);
+          h.run(this.runPh[i] += dt * 9 * (1 - q * 0.7), 5.5 * (1 - q * 0.85));
+          h.bowlArm(0.5 + q * 0.5);
         }
-        yaw = Math.atan2(0.1, 1);
-        h.setPos(x, z, 0);
+        this.yawS[i] = Math.atan2(0.12, 1); h.setPos(x, z, this.yawS[i]);
         return;
       }
-      if (i === 0) { yaw = Math.PI; h.setPos(x, z, yaw); h.idle(t, 0.7); if (sim.heldBy === 0) h.catchPose(0.5); return; }
-      if (sp > 0.5) { mode = 'run'; yaw = Math.atan2(f.x - (this.lastPos[i].x - 0), 1); }
-      const b = sim.engine.ball.p;
-      const tgt = sim.phase === 'play' && sim.play ? { x: b.x, z: b.z } : { x: 0, z: BAT_CREASE_Z };
-      yaw = Math.atan2(tgt.x - x, tgt.z - z);
-      if (mode === 'run' && sim.phase === 'play') { yaw = Math.atan2(tgt.x - x, tgt.z - z); this.runPh[i] += dt * 11; h.run(this.runPh[i], Math.min(8, sp)); }
-      else h.idle(t + i, i < 5 && sim.phase !== 'play' ? 0.18 : 0.05);
+      if (i === 0) {
+        // wicket-keeper: deep crouch behind the stumps, gloves forward, eyes on the ball
+        this.yawS[i] = Math.PI; h.setPos(f.x, f.z, this.yawS[i]);
+        h.idle(t, 0.85);
+        if (sim.heldBy === 0) h.catchPose(0.5);
+        else { h.catchPose(0.1); }
+        h.look(this.relYaw(h, ball.x, ball.z) * 0.8, 0.1);
+        return;
+      }
+      const moving = speed > 0.9;
+      const tgt = live ? { x: ball.x, z: ball.z } : { x: 0, z: BAT_CREASE_Z };
+      const heading = moving && live ? Math.atan2(dx, dz) : Math.atan2(tgt.x - f.x, tgt.z - f.z);
+      this.yawS[i] = this.turn(this.yawS[i], heading, dt, moving ? 9 : 4);
+      h.setPos(f.x, f.z, this.yawS[i]);
+      if (moving && live) { this.runPh[i] += dt * Math.PI * 2 * (0.9 + 0.11 * speed); h.run(this.runPh[i], speed); }
+      else h.idle(t + i, i < 5 && sim.phase !== 'play' ? 0.2 : 0.06);
       if (sim.heldBy === i) {
         const p = sim.play, pl = sim.playT;
         if (p?.throw && pl >= p.throw.tRelease - 0.3 && pl <= p.throw.tRelease + 0.25) h.throwArm((pl - (p.throw.tRelease - 0.3)) / 0.55);
+        else if (p && p.collectPos.y < 0.7 && pl < p.tCollect + 0.5) h.pickPose();
         else h.catchPose(0.3);
         if (p?.outcome === 'caught') h.celebrate(t);
-      }
-      h.setPos(x, z, yaw);
+      } else if (sim.diving && sim.ctl === i) h.dive(1);
+      if (watching && sim.heldBy !== i) h.look(this.relYaw(h, ball.x, ball.z), 0.18);
     });
     // batters
     const run = sim.runners;
-    const sx = sim.batter.x;
-    const nonX = 1.35;
+    const sx = sim.batter.x, nonX = 1.35;
     const sZ = sim.phase === 'play' || sim.phase === 'dead' ? run[0].z : sim.batter.z;
     const stance = Math.abs(sZ - sim.batter.z) < 0.3 && Math.abs(run[0].z - BAT_CREASE_Z) < 0.3;
     const moving = sim.phase === 'play' && sim.playT > 0.4 && sim.play != null && (sim.play.runDone.length > 0 || sim.play.outcome === 'runout') && !stance;
     const swing = sim.swing;
-    let phi = -0.5, yawBat = -0.0;
+    let phi = -0.5, yawBat = 0;
+    let u = 0;
     if (swing && !swing.air) {
       const total = Math.max(0.06, swing.tArrive - swing.t0);
-      const u = (sim.time - swing.t0) / total;
+      u = (sim.time - swing.t0) / total;
       const pitch = swing.aim.block ? 0.35 : 1;
       phi = u < 1 ? lerp(-1.75, 0.35, ease(Math.max(0, u))) : lerp(0.35, swing.aim.block ? 0.4 : 2.6, Math.min(1, (u - 1) * (SWING_T / 0.18)));
       phi *= pitch; yawBat = -swing.aim.az - Math.PI / 2;
     } else if (swing && swing.air) {
-      const u = (sim.time - swing.t0) / SWING_T; phi = lerp(-1.75, 2.4, ease(Math.min(1, Math.max(0, u)))); yawBat = -swing.aim.az - Math.PI / 2;
+      u = (sim.time - swing.t0) / SWING_T; phi = lerp(-1.75, 2.4, ease(Math.min(1, Math.max(0, u)))); yawBat = -swing.aim.az - Math.PI / 2;
     } else if (sim.phase === 'flight') phi = -1.0 + Math.sin(this.time * 2) * 0.03;
+    const bz = [run[0].z, run[1].z];
+    for (let k = 0; k < 2; k++) {
+      const vz = dt > 0 ? (bz[k] - this.bLastZ[k]) / dt : 0; this.bLastZ[k] = bz[k];
+      if (Math.abs(vz) > 0.3) this.bYaw[k] = this.turn(this.bYaw[k], vz < 0 ? Math.PI : 0, dt, 10);
+    }
     if (moving) {
-      this.runPh[0] += dt * 12; this.batter.run(this.runPh[0], 6.5); this.batter.batPose(0.9, 0);
-      this.batter.setPos(run[0].x, run[0].z, run[0].z > run[0].x * 0 + (sim.playT > 0 ? 0 : 0) ? Math.PI : 0);
+      this.runPh[0] += dt * Math.PI * 2 * 1.9; this.batter.run(this.runPh[0], 6.5); this.batter.batPose(0.9, 0);
+      this.batter.setPos(run[0].x, run[0].z, this.bYaw[0]);
     } else {
-      this.batter.idle(t, 0.35); this.batter.batPose(phi, yawBat);
-      this.batter.setPos(sx, sim.batter.z, Math.PI / 2 + (swing ? swing.aim.az * 0.25 : 0));
+      this.batter.idle(t, 0.42); this.batter.batterStance();
+      if (swing) this.batter.batShot(Math.max(0, Math.min(1.3, u)), swing.aim.az, swing.aim.foot !== 'back', !!swing.aim.block);
+      this.batter.batPose(phi, yawBat);
+      this.batter.setPos(sx, sim.batter.z, Math.PI / 2 + (swing ? swing.aim.az * 0.2 : 0));
     }
     const nz = run[1].z;
-    if (moving) { this.runPh[1] += dt * 12; this.nonStriker.run(this.runPh[1], 6.5); this.nonStriker.batPose(0.9, 0); this.nonStriker.setPos(nonX, nz, run[1].z > 0 ? Math.PI : 0); }
-    else { this.nonStriker.idle(t + 1, 0.15); this.nonStriker.batPose(-0.2, 0); this.nonStriker.setPos(nonX, nz, 0); }
+    if (moving) { this.runPh[1] += dt * Math.PI * 2 * 1.9; this.nonStriker.run(this.runPh[1], 6.5); this.nonStriker.batPose(0.9, 0); this.nonStriker.setPos(nonX, nz, this.bYaw[1]); }
+    else {
+      this.nonStriker.idle(t + 1, 0.16); this.nonStriker.batPose(-0.2, 0); this.nonStriker.setPos(nonX, nz, 0);
+      this.nonStriker.look(this.relYaw(this.nonStriker, sx, sim.batter.z) * 0.6, 0.1);
+    }
     this.umpire.idle(t, 0);
+    if (watching) this.umpire.look(this.relYaw(this.umpire, ball.x, ball.z) * 0.7, 0.1);
+    for (const h of this.allHumans()) h.update(dt);
   }
 
   private animateBall(sim: MatchSim, dt: number, view: ViewState) {
