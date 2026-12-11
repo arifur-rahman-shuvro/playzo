@@ -1,6 +1,6 @@
 # PLAYZO Stage 0: Discovery and Architecture
 
-Date: 10 December 2026. Status: **proposal, awaiting approval**. Nothing here is built yet.
+Date: 10 December 2026. Status: **approved** on 11 December 2026. This is the plan, not a description of what is built.
 
 ## 1. The goal
 
@@ -15,7 +15,7 @@ All files were deleted on request before this plan (commit `13a8443`). History i
 | Area | Proposal | Why |
 |---|---|---|
 | Web app | Next.js 16 App Router, **static export**, React 19, Tailwind 4 | Static files are free and unlimited on Cloudflare and good for SEO. Server rendering would run inside a 10 ms CPU limit. |
-| API | **Hono** on one Cloudflare Worker, serving the web files from the same origin | NestJS needs an always-on Node server, with no dependable zero-cost host. Same origin avoids third-party cookie problems. |
+| API | **Hono** 4 on one Cloudflare Worker, serving the web files from the same origin | NestJS needs an always-on Node server, with no dependable zero-cost host. Same origin avoids third-party cookie problems. |
 | Database | **Cloudflare D1** (SQLite) with Drizzle | Does not pause; same vendor; 7-day point-in-time recovery. Trade-off below. |
 | Auth | Better Auth, **Google and GitHub sign-in only** | No password hashing within 10 ms, and no free way yet to email arbitrary users. |
 | Validation / API docs | Zod schemas shared by client and server; OpenAPI generated from them | One source of truth |
@@ -161,7 +161,7 @@ Launch criteria (measured on a mid-range Android profile on 4G): LCP ≤ 2.5 s, 
 
 The hostile test pages used in Stage 4 are test code, not games.
 
-## 10. Decisions awaiting approval
+## 10. Approved decisions
 
 1. Static Next.js + one Hono Worker, instead of Next.js server rendering + NestJS.
 2. D1 instead of PostgreSQL (no row-level security).

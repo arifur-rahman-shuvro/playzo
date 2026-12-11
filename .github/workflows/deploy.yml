@@ -1,0 +1,64 @@
+name: Deploy
+
+# Run by hand from the Actions tab. Setup: docs/DEPLOYMENT_GUIDE.md
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install --global pnpm@12.29.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - name: Check settings
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
+          SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+        run: |
+          [[ "$APP_URL" =~ ^https://[a-z0-9.-]+$ ]] || { echo "APP_URL must look like https://name.example (no trailing slash)"; exit 1; }
+          [[ "$D1_DATABASE_ID" =~ ^[0-9a-f-]{36}$ ]] || { echo "D1_DATABASE_ID is missing or malformed"; exit 1; }
+          [[ ${#SECRET} -ge 32 ]] || { echo "BETTER_AUTH_SECRET must be at least 32 characters"; exit 1; }
+          sed -i "s/00000000-0000-0000-0000-000000000000/$D1_DATABASE_ID/" apps/api/wrangler.jsonc
+      - name: Migrate database and deploy
+        working-directory: apps/api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          pnpm exec wrangler d1 migrations apply playzo --remote
+          pnpm exec wrangler deploy --var "APP_URL:$APP_URL"
+      - name: Upload app secrets
+        working-directory: apps/api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          GH_ID: ${{ secrets.GH_OAUTH_CLIENT_ID }}
+          GH_SECRET: ${{ secrets.GH_OAUTH_CLIENT_SECRET }}
+          G_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          G_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          jq -n '{
+            BETTER_AUTH_SECRET: env.AUTH_SECRET,
+            GITHUB_CLIENT_ID: env.GH_ID,
+            GITHUB_CLIENT_SECRET: env.GH_SECRET,
+            GOOGLE_CLIENT_ID: env.G_ID,
+            GOOGLE_CLIENT_SECRET: env.G_SECRET
+          } | with_entries(select(.value != ""))' | pnpm exec wrangler secret bulk
