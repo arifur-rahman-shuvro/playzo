@@ -56,6 +56,13 @@
   [data-on-block] :focus-visible {
     outline-color: var(--on-block);
   }
+  [data-on-panel] :focus-visible {
+    outline-color: var(--panel-ink);
+  }
+  /* A dialog sits on the page colour, wherever it appears in the markup. */
+  dialog :focus-visible {
+    outline-color: var(--ink);
+  }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

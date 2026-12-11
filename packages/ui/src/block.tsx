@@ -18,6 +18,7 @@ export function Block({
   return (
     <div
       data-on-block={bright ? "" : undefined}
+      data-on-panel={tone === "panel" ? "" : undefined}
       className={`rounded-block p-6 sm:p-8 ${tones[tone]} ${className}`}
       {...props}
     />

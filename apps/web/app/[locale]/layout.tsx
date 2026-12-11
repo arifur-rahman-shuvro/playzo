@@ -4,6 +4,7 @@ import "../globals.css";
 import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { BottomNav } from "../../components/bottom-nav";
@@ -49,6 +50,15 @@ export default async function LocaleLayout({ children, params }: Props) {
             <main id="content" tabIndex={-1}>
               {children}
             </main>
+            {/* The bottom bar has no room for this link on phones. */}
+            <footer className="mt-6 md:hidden">
+              <Link
+                href={`/${locale}/developers/`}
+                className="inline-flex min-h-11 items-center underline"
+              >
+                {t("developers")}
+              </Link>
+            </footer>
           </div>
           <BottomNav />
         </NextIntlClientProvider>

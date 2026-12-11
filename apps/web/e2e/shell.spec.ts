@@ -55,6 +55,33 @@ test("every internal link leads to a page", async ({ page, request }) => {
   for (const link of links) expect((await request.get(link)).status(), link).toBe(200);
 });
 
+test("every section is reachable on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const path of pages.filter(Boolean)) {
+    await page.goto("/en/");
+    await page.locator(`a[href="/en/${path}"]:visible`).first().click();
+    await expect(page).toHaveURL(new RegExp(`/en/${path}$`));
+  }
+});
+
+test("keyboard focus stays visible on the dark panel", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.route("**/api/health", (route) =>
+    route.fulfill({ json: { configured: true, database: true, providers: ["github"] } }),
+  );
+  await page.route("**/api/me", (route) => route.fulfill({ json: { user: null } }));
+  await page.goto("/en/account/");
+  const button = page.getByRole("button", { name: "Continue with GitHub" });
+  await button.waitFor();
+  // Tab until the button has focus, so that :focus-visible applies.
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press("Tab");
+    if (await button.evaluate((element) => element === document.activeElement)) break;
+  }
+  await expect(button).toBeFocused();
+  await expect(button).toHaveCSS("outline-color", "rgb(255, 250, 240)");
+});
+
 test("search shows an honest empty result", async ({ page }) => {
   await page.goto("/en/");
   await page.getByRole("searchbox").fill("chess");

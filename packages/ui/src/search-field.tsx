@@ -21,7 +21,7 @@ export function SearchField({
         maxLength={80}
         aria-label={label}
         placeholder={placeholder}
-        className="min-h-14 min-w-0 flex-1 basis-56 rounded-control border-2 border-on-block bg-paper px-5 text-lg text-ink placeholder:text-ink/75"
+        className="min-h-14 min-w-0 flex-1 basis-56 rounded-control border-2 border-on-block bg-panel-ink px-5 text-lg text-on-block placeholder:text-on-block/75"
       />
       <button type="submit" className={`${buttonClass("onBlock")} min-h-14`}>
         {submit}

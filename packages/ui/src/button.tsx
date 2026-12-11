@@ -6,7 +6,7 @@ const base =
 const variants = {
   primary: "border-ink bg-sun text-on-block",
   outline: "border-ink bg-transparent text-ink",
-  onBlock: "border-on-block bg-paper text-ink",
+  onBlock: "border-on-block bg-panel-ink text-on-block",
 } as const;
 
 export type ButtonVariant = keyof typeof variants;
