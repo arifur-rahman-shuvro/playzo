@@ -7,13 +7,14 @@
   },
   "packageManager": "pnpm@12.29.0",
   "scripts": {
-    "dev": "pnpm --filter @playzo/api dev",
+    "dev": "pnpm --filter @playzo/web build && pnpm --filter @playzo/api dev",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "build": "pnpm -r build",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "build": "pnpm --filter @playzo/web build && pnpm --filter @playzo/api build",
+    "e2e": "pnpm --filter @playzo/web e2e",
+    "check": "pnpm lint && pnpm typecheck && pnpm build && pnpm test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

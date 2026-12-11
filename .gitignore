@@ -5,3 +5,8 @@ dist/
 !.dev.vars.example
 .env*
 *.sqlite
+.next/
+out/
+next-env.d.ts
+test-results/
+playwright-report/

@@ -1,0 +1,68 @@
+/* PLAYZO "Blockyard" design tokens. Block colours are the same in both themes. */
+:root {
+  --paper: #fffaf0;
+  --ink: #1d1b3a;
+  --panel: #1d1b3a;
+  --panel-ink: #fffaf0;
+  --coral: #ff6b4a;
+  --sun: #ffc93c;
+  --teal: #5ed3c3;
+  --lilac: #c9c3ff;
+  --on-block: #1d1b3a;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #131126;
+    --ink: #fffaf0;
+    --panel: #262252;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #131126;
+  --ink: #fffaf0;
+  --panel: #262252;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-panel: var(--panel);
+  --color-panel-ink: var(--panel-ink);
+  --color-coral: var(--coral);
+  --color-sun: var(--sun);
+  --color-teal: var(--teal);
+  --color-lilac: var(--lilac);
+  --color-on-block: var(--on-block);
+  --font-sans: "Baloo Da 2", system-ui, sans-serif;
+  --radius-control: 1rem;
+  --radius-block: 1.75rem;
+}
+
+@layer base {
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-weight: 500;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+  }
+  /* A ring that stays visible on bright blocks in the dark theme. */
+  [data-on-block] :focus-visible {
+    outline-color: var(--on-block);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

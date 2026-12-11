@@ -1,0 +1,65 @@
+{
+  "meta": {
+    "title": "PLAYZO: browser games",
+    "description": "A home for browser games. No games are published yet."
+  },
+  "nav": {
+    "label": "Main",
+    "home": "Home",
+    "discover": "Discover",
+    "categories": "Categories",
+    "favorites": "Favourites",
+    "developers": "Developers",
+    "account": "Account",
+    "skip": "Skip to content",
+    "language": "বাংলা",
+    "theme": "Switch light or dark"
+  },
+  "home": {
+    "title": "Open. Play. Enjoy.",
+    "searchLabel": "Search games",
+    "searchPlaceholder": "What do you feel like playing?",
+    "search": "Search",
+    "emptyTitle": "Nothing to play yet",
+    "emptyBody": "The first games are still on the way.",
+    "planned": "Ways to browse, once games arrive",
+    "quick": "Quick rounds",
+    "two": "Two players",
+    "data": "Light on data",
+    "all": "By category"
+  },
+  "discover": {
+    "title": "Discover",
+    "empty": "No games are published yet.",
+    "noResults": "Nothing matches “{query}”, because no games are published yet."
+  },
+  "categories": {
+    "title": "Categories",
+    "empty": "Categories will appear with the first games."
+  },
+  "favorites": {
+    "title": "Favourites",
+    "empty": "Games you mark as favourites will be listed here once games are published."
+  },
+  "developers": {
+    "title": "For developers",
+    "body": "Game submissions are not open yet. The upload, review and publishing tools are still being built."
+  },
+  "account": {
+    "title": "Account",
+    "loading": "Checking your session…",
+    "unavailable": "Sign-in is not available right now.",
+    "intro": "You will not need an account to play. Sign in only if you want one.",
+    "signInWith": "Continue with {provider}",
+    "signedInAs": "Signed in as {name}",
+    "signOut": "Sign out",
+    "delete": "Delete account",
+    "deleteTitle": "Delete your account?",
+    "deleteBody": "This removes your account and sign-in data. It cannot be undone.",
+    "deleteConfirm": "Yes, delete",
+    "cancel": "Cancel",
+    "error": "That did not work. Please try again.",
+    "stale": "For safety, sign out, sign in again, then delete.",
+    "notLinked": "This email already uses another sign-in method. Use the one you started with."
+  }
+}

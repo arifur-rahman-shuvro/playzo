@@ -8,4 +8,8 @@
 - D1 schema and migrations: users, sessions, accounts, append-only audit log, feature flags table.
 - Hono API: health, current user, OpenAPI description.
 - Google and GitHub sign-in, account deletion, rate limiting, role permissions.
-- Temporary sign-in check page and manual deploy workflow.
+- Manual deploy workflow.
+- "Blockyard" design system: light and dark themes, self-hosted Baloo Da 2, accessible components.
+- Static Next.js app shell in English and Bangla: home, discover, categories, favourites, developers, account.
+- Per-page Content-Security-Policy, language redirect and not-found page.
+- Browser tests (`pnpm build && pnpm e2e`), not yet run and not part of CI.

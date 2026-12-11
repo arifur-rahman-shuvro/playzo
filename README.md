@@ -2,7 +2,7 @@
 
 Browser gaming and HTML5 game distribution platform. Infrastructure first, games later.
 
-**Status:** Stage 1 (foundation). Database, API and sign-in work and are tested locally; not deployed yet. No website design and no games yet.
+**Status:** Stage 1 (foundation). Database, API, sign-in, design system and app shell (English and Bangla) are built. Type, lint, unit, API and build checks pass. Browser tests are written but have not been run. Not deployed yet. No games.
 
 ```
 pnpm install
